@@ -1,0 +1,16 @@
+name: Bug report
+description: Report a reproducible RET defect using synthetic inputs.
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction and expected behavior
+      description: Include RET/Python versions and OS. Use synthetic paths and data; omit secrets and raw private logs.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Actual result and exit code
+    validations:
+      required: true

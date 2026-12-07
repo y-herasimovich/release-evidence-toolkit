@@ -1,0 +1,33 @@
+# Contributing
+
+Read AGENTS.md and the security model first. Use Python 3.12+ and a project-local
+virtual environment. Never bring unrelated code, real credentials or customer data
+into this independent project. Reports and tests must use synthetic inputs.
+
+```sh
+python -m venv .venv
+# POSIX:
+. .venv/bin/activate
+# Windows PowerShell instead: .venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+python -m ruff format --check .
+python -m ruff check .
+python -m mypy
+python -m pytest
+python -m build
+ret --version
+```
+
+Tests run without network access after dependencies are installed. Temporary synthetic
+repositories and artifacts live under `.ret/test-temp`; pytest replaces this test-only
+directory on subsequent runs. Do not store user data there. Symlink tests may skip if
+the host lacks link creation privileges. POSIX process-group tests are POSIX-only.
+
+Keep CLI parsing separate from business logic. Explain schema changes and security
+trade-offs in docs/decisions. Add tests for observable failure behavior and update
+the relevant specification. Run the synthetic example and verification when touching
+execution, integrity, or packaging. Do not claim unexecuted platform CI results.
+
+Do not publish, push, create remotes or
+modify global settings without explicit authorization. There is no configured remote
+repository in the initial milestone; contribution hosting policy will follow separately.

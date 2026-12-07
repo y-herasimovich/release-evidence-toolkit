@@ -4,6 +4,102 @@ RET runs explicit release checks and records which checks ran, their outcomes, a
 the SHA-256 integrity of the associated artifacts. Local-first, no server or account.
 Python 3.12+; Apache-2.0. This independent project is in its v0.1.0 foundation milestone.
 
-The CLI, installation, security boundaries and verified development results are
-documented as the implementation is completed. See [architecture](docs/architecture/overview.md)
-and [configuration schema](docs/specification/configuration.md).
+RET complements Git, CI and build systems. It does not deploy software, host a service
+or authenticate release authors. Unsigned hashes detect inconsistencies against a
+record; someone able to replace both the record and files can replace both hashes.
+
+Install from this checkout (no package registry release is claimed):
+
+```sh
+python -m venv .venv
+# POSIX:
+. .venv/bin/activate
+# Windows PowerShell instead: .venv\Scripts\Activate.ps1
+python -m pip install .
+ret --version
+```
+
+Run the included synthetic project using only Python and RET:
+
+```sh
+ret validate --config examples/sample-project/release.yaml
+ret run --config examples/sample-project/release.yaml
+# Use the run directory printed above:
+ret verify examples/sample-project/.ret/evidence/run-<id> --root examples/sample-project
+ret report examples/sample-project/.ret/evidence/run-<id>
+ret report examples/sample-project/.ret/evidence/run-<id> --format json
+```
+
+`ret init` creates a commented `release.yaml`, refusing to overwrite an existing
+file. Add the VERSION and LICENSE files it checks, then `ret validate` and `ret run`.
+Validation never executes commands. Run commands only from reviewed, trusted configs.
+
+```yaml
+schema_version: 1
+project:
+  name: synthetic-release
+  version: "0.1.0"
+checks:
+  - id: version
+    type: version-match
+    path: VERSION
+  - id: build
+    type: command
+    depends_on: [version]
+    command: [python, build.py]
+    timeout_seconds: 120
+    capture_output: false
+artifacts: [dist/**/*]
+output:
+  directory: .ret/evidence
+```
+
+Supported checks: command, required-file, forbidden-file, version-match,
+artifact-exists and git-clean. Dependencies run sequentially in stable order;
+failed prerequisites skip dependent checks. Independent checks continue.
+The project root defaults to the configuration's directory; `ret run --root PATH`
+selects another containing root. Paths are relative to that root, not the current shell.
+
+A run generates a fresh directory with `evidence.json`, `artifacts.json`,
+`SHA256SUMS` and `report.md`. Evidence records outcomes, UTC times, durations,
+artifact paths/sizes/hashes, configuration digest and available Git state. Artifacts
+remain in the project; provide their root explicitly to verification. No source
+artifacts or old bundles are overwritten. Captured logs, when enabled, are inline
+in evidence.json rather than redundant separate files.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Operation succeeded; for run, all checks passed |
+| 1 | Release checks failed, timed out or skipped |
+| 2 | Invalid configuration or CLI usage |
+| 3 | Operational, process-start, artifact-collection or evidence-write error |
+| 4 | Evidence/schema/integrity verification failed |
+| 130 | Ctrl+C cancellation |
+
+`ret verify` returning 0 confirms integrity consistency, not release readiness.
+It prints the recorded readiness separately. `ret report` reads evidence without
+rerunning checks or checking current artifacts. `--output FILE` creates a new file;
+existing files are never overwritten by reporting.
+
+Commands use argument lists, no implicit shell, a minimal environment and a timeout.
+Output is discarded unless capture is explicitly enabled, then bounded per stream.
+Captured output may contain sensitive data; no redaction guarantee is made. Paths
+reject traversal, unsupported Windows names, symlinks and junctions. RET is not a
+sandbox or a defense against hostile concurrent filesystem changes. On Windows,
+timeout/cancellation terminates only the direct child; descendants may survive.
+
+Current limits: no parallelism/retries, plugins, signed evidence, HTML, copying of
+artifacts or automatic migrations. Ctrl+C is best effort; abrupt termination may
+leave an incomplete temporary directory. Version comparison is exact stripped UTF-8
+text, not semantic-version ordering. Every declared artifact pattern must match.
+Git checks apply only at explicit worktree roots and honor repository ignore rules.
+
+See [configuration](docs/specification/configuration.md),
+[evidence contract](docs/specification/evidence.md),
+[architecture](docs/architecture/overview.md),
+[decisions](docs/decisions/0001-foundation.md),
+[security boundaries](docs/security/model.md), [contributing](CONTRIBUTING.md),
+[platform status](docs/development/platforms.md), [roadmap](ROADMAP.md),
+and [actual session results](docs/development/session-report.md).
+
+Licensed under [Apache-2.0](LICENSE).
