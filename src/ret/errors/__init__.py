@@ -13,5 +13,9 @@ class OperationError(RetError):
     """An operation could not be completed."""
 
 
+class ArtifactNotFoundError(OperationError):
+    """A configured artifact pattern matched no regular files."""
+
+
 class VerificationError(RetError):
     """Evidence or referenced artifacts failed verification."""

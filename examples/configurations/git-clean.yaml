@@ -1,0 +1,14 @@
+# Place in a synthetic Git worktree root containing VERSION; initialize/commit it yourself.
+# RET excludes output.directory from Git status, but honors normal repository ignore rules.
+schema_version: 1
+project:
+  name: synthetic-git-project
+  version: "0.1.0"
+checks:
+  - id: clean
+    type: git-clean
+  - id: version
+    type: version-match
+    path: VERSION
+    depends_on: [clean]
+artifacts: []

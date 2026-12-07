@@ -6,23 +6,15 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator
+from pydantic import Field, StrictInt, ValidationError, field_validator
 from pydantic import model_validator as validate_model
 
+from ret.domain.base import Model, Project
 from ret.domain.graph import execution_order
 from ret.domain.paths import portable_path, reject_links
 from ret.errors import ConfigurationError, OperationError
 
 MAX_CONFIG_BYTES = 1024 * 1024
-
-
-class Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-
-class Project(Model):
-    name: str = Field(min_length=1, max_length=200)
-    version: str = Field(min_length=1, max_length=200)
 
 
 class BaseCheck(Model):
@@ -153,6 +145,8 @@ class UniqueSafeLoader(yaml.SafeLoader):
 def load_configuration(path: Path) -> tuple[Configuration, str]:
     try:
         reject_links(path)
+        if not path.is_file():
+            raise ConfigurationError("Configuration must be an accessible regular file.")
         with path.open("rb") as stream:
             raw = stream.read(MAX_CONFIG_BYTES + 1)
         if len(raw) > MAX_CONFIG_BYTES:
@@ -172,7 +166,15 @@ def load_configuration(path: Path) -> tuple[Configuration, str]:
             location = ".".join(str(part) for part in item["loc"]) or "configuration"
             details.append(f"{location}: {item['msg']}")
         raise ConfigurationError("Invalid configuration: " + "; ".join(details)) from exc
-    except (OSError, UnicodeError, yaml.YAMLError, RecursionError, OperationError) as exc:
+    except yaml.YAMLError as exc:
+        location = ""
+        if isinstance(exc, yaml.MarkedYAMLError) and exc.problem_mark is not None:
+            mark = exc.problem_mark
+            location = f" at line {mark.line + 1}, column {mark.column + 1}"
+        raise ConfigurationError(
+            f"Malformed YAML{location}; check mapping/list syntax and tags."
+        ) from exc
+    except (OSError, UnicodeError, RecursionError, OperationError) as exc:
         raise ConfigurationError(
             "Cannot read valid UTF-8 YAML configuration; check syntax and access."
         ) from exc
