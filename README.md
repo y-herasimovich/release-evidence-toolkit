@@ -83,10 +83,19 @@ existing files are never overwritten by reporting.
 
 Commands use argument lists, no implicit shell, a minimal environment and a timeout.
 Output is discarded unless capture is explicitly enabled, then bounded per stream.
+Across all command checks, retained stdout and stderr also share a **2 MiB raw-byte
+budget per run**. Exhaustion keeps draining and executing checks; evidence sets
+`output_truncated: true` and explains truncation in the check summary. This reserves
+at most 12 MiB for JSON-escaped captured string content within the 32 MiB document
+limit. Other metadata and large artifact sets still have their own document limits.
 Captured output may contain sensitive data; no redaction guarantee is made. Paths
 reject traversal, unsupported Windows names, symlinks and junctions. RET is not a
 sandbox or a defense against hostile concurrent filesystem changes. On Windows,
 timeout/cancellation terminates only the direct child; descendants may survive.
+On POSIX, RET cleans its owned process group through waiting, draining and bounded
+cleanup, including Ctrl+C. Detached/escaped sessions remain outside this guarantee.
+Human reports visibly encode C0/DEL/C1 controls; JSON escapes them while preserving
+parsed values and readable Unicode. Terminal safety does not redact secrets.
 
 Current limits: no parallelism/retries, plugins, signed evidence, HTML, copying of
 artifacts or automatic migrations. Ctrl+C is best effort; abrupt termination may
@@ -101,5 +110,9 @@ See [configuration](docs/specification/configuration.md),
 [security boundaries](docs/security/model.md), [contributing](CONTRIBUTING.md),
 [platform status](docs/development/platforms.md), [roadmap](ROADMAP.md),
 and [actual session results](docs/development/session-report.md).
+The initial results are historical; see the [hardening report](docs/development/hardening-report.md),
+[audit findings](docs/development/audit-findings.md), [36-task backlog](docs/development/backlog.md),
+[CLI error contract](docs/specification/cli.md), and
+[offline Git transfer procedure](docs/development/offline-transfer.md) for the current state.
 
 Licensed under [Apache-2.0](LICENSE).

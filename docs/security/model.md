@@ -16,19 +16,35 @@ The host environment itself is never dumped or serialized.
 
 Output is discarded by default. `capture_output: true` retains up to max_output_bytes
 **per stream** (64 KiB default, 1 MiB maximum) while continuing to drain both streams.
+Each workflow additionally retains at most 2 MiB of raw command bytes across stdout,
+stderr and all checks. Even after this budget is exhausted, both pipes are drained
+and actual outcomes retained. output_truncated and summaries disclose omitted output.
+Escaping can expand this captured JSON string content to at most 12 MiB; document
+renderers stop at 32 MiB. These limits do not claim a universal process-memory bound:
+models, metadata, traversal and temporary strings also consume memory. Artifact-count
+limits and fully streaming metadata remain planned work. Byte-limited UTF-8 output
+may end with a replacement character. Allocation between simultaneous streams can vary.
 UTF-8 decode replaces invalid bytes. Captured output is stored in evidence.json and
 can contain secrets, absolute paths and personal data. RET does not promise redaction.
 The supplied example emits only synthetic output. Review evidence before sharing.
 Generic diagnostics avoid raw OS exception text, executable names and argv values.
 
-Timeout/Ctrl+C kill the POSIX process group and reap the direct child. Descendants
-that create a new session can escape. On Windows only the direct child is killed;
-descendants may survive. Draining threads have bounded buffers and bounded joins;
-inherited pipes that cannot close result in an error. SIGTERM/power loss is not a
+On POSIX, normal exit, timeout, Ctrl+C and exceptional exits clean up the process
+group RET created and reap its direct child. This includes a parent that exits while
+an ordinary descendant retains a pipe. SIGINT is deferred during handle acquisition
+and bounded cleanup; repeated requests preserve cancellation. Workers use nonblocking
+pipe reads, a shared retention budget, a stop event and bounded joins. Cleanup allows
+2 seconds to reap, then bounded 0.5-second worker joins; these are wait budgets, not
+a hard real-time guarantee under arbitrary OS failure. Expected cleanup failures are
+recorded without replacing an original failed/timed-out/cancelled result; a previously
+passed result becomes error if cleanup fails. An unclosed escaped pipe is diagnosed.
+Descendants that create a new session can escape. On Windows only the direct child
+is killed; descendants may survive. Native Windows/macOS execution has not been
+verified here. RET does not terminate processes by name. SIGTERM/power loss is not a
 graceful cancellation protocol. Interrupted collection/finalization may not leave a
 complete bundle; incomplete temporary directories are not valid evidence.
 
-Paths must be relative POSIX-style paths. Traversal, drive/UNC paths, control
+Paths must be valid Unicode, relative POSIX-style paths. Traversal, drive/UNC paths, C0/DEL
 characters, Windows reserved device names, reserved characters, trailing dots/spaces,
 symlinks (including dangling ones) and junctions are rejected. The root must be a
 real directory, with no linked ancestors. Artifacts must be regular files; filenames
@@ -47,6 +63,20 @@ The git-clean check reads state at its own execution time. Only explicit worktre
 roots with .git are inspected; ancestors are not searched. Git config is not collected.
 Normal Git ignore rules apply; output.directory is excluded. No filenames from Git
 status, remotes or personal Git settings are stored. No Git commands run during verification.
+
+Expected path inspection/resolution/stat/open/traversal failures become sanitized
+domain errors, preserving safe relative artifact information rather than raw OS
+exception strings. Invalid configuration/loading returns 2, execution/output errors 3,
+and invalid bundle/root/artifact verification inputs 4. Inaccessible inputs are not
+accepted as valid. Reporting and verification never alter existing bundles or execute
+their content. Unexpected programming defects are not universally swallowed.
+
+Human presentation fields visibly encode C0, DEL and C1 as ASCII escapes before
+Markdown escaping. This neutralizes ESC/ANSI/OSC instructions and C1 equivalents.
+Normal Unicode is preserved; renderers add their own line layout. JSON escapes C0,
+DEL and C1 without altering parsed values. Stored explicitly retained output still
+contains its original decoded values after JSON parsing and can contain secrets.
+Terminal safety is not redaction or a complete Unicode spoofing defense.
 
 Evidence is unsigned. An attacker can replace evidence, manifests and files together.
 SHA-256 detects changes relative to the supplied record, not authenticity. report.md

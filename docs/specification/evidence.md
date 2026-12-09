@@ -18,6 +18,12 @@ are sorted by relative POSIX path and unique. Documents larger than 32 MiB canno
 be published/read. No artifacts are silently copied. To transport evidence, transport
 the artifact tree separately and provide its root explicitly to `ret verify`.
 
+JSON C0 controls are escaped, and hardening also escapes DEL/C1 as Unicode escape
+sequences. Normal Unicode remains readable. Parsed values, including explicitly
+captured command output, are preserved. Schema 1 fields and accepted old bundles
+remain compatible; a newly generated report may have different escape bytes from
+an older stored JSON document without changing its parsed meaning.
+
 `evidence.json` contains schema_version (1), ret_version, run_id, project (name,
 version), UTC started_at/finished_at, monotonic duration_seconds, status, checks,
 artifacts, git, configuration_sha256 and errors. The configuration digest hashes
@@ -31,6 +37,18 @@ Checks appear in actual execution order, including skipped results. All checks a
 required. Failed/timed_out/skipped outcomes yield failed readiness; operational errors
 yield error; cancellation yields cancelled. Remaining checks skip after cancellation.
 Missing collection artifacts produce error readiness while preserving check results.
+
+Per-stream limits and a shared 2 MiB run retention budget apply to captured bytes.
+output_truncated is true when retention or forced drain stopping omits output; summary
+provides a human explanation. This uses existing fields; no schema migration is needed.
+Capture exhaustion alone does not fail a check. Up to 12 MiB of JSON string content
+can represent the retained bytes, leaving space for ordinary metadata under the
+32 MiB document cap. Very large noncapture metadata can still prevent publication.
+Expected cleanup failures are recorded in structured error information and the summary;
+the original failed/timed_out/cancelled outcome is retained. A previously passed command
+with failed cleanup becomes an operational error. Terminal controls are visibly encoded
+in Markdown fields; generated line layout is preserved, and raw capture is not embedded
+in Markdown reports. Sanitization does not redact sensitive values.
 
 Each artifact has `path`, integer byte `size`, and lowercase hexadecimal `sha256`.
 `artifacts.json` is `{schema_version: 1, artifacts: [...]}` and must agree exactly with

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — v0.1.0 hardening
+
+- Clean the owned process lifecycle through POSIX cancellation and output draining;
+  defer repeated SIGINT during bounded cleanup and preserve cleanup diagnostics.
+- Normalize known YAML scalar-constructor and filesystem input errors into the
+  documented CLI categories, with sanitized diagnostics.
+- Cap retained command output at 2 MiB across each run; preserve check outcomes and
+  explicitly flag truncation while continuing to drain both streams.
+- Visibly encode terminal controls in human fields and escape C1/DEL in JSON without
+  changing parsed data. Evidence schema remains 1.
+- Add real-signal lifecycle tests, the exit-code matrix, original audit reproductions,
+  a preserved 36-task backlog and offline transfer instructions. Linux verification
+  is recorded separately; Windows/macOS process-tree behavior remains unverified.
+
 ## 0.1.0 — foundation
 
 - Strict schema-1 YAML validation and stable sequential dependency execution.

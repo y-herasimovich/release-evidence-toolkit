@@ -24,3 +24,16 @@ Bundles use a unique run directory, built in a temporary sibling then renamed.
 Artifact files remain in the project. SHA-256 provides consistency against recorded
 values, not origin authentication. Concurrent hostile filesystem mutation is outside
 the security boundary; see the security model and evidence specification.
+
+Hardening keeps schema 1 and the sequential architecture. A thread-safe CaptureBudget
+is allocated once per workflow and shared with command drainers. Retention stops at
+2 MiB across streams/checks; draining and scheduling continue. JSON escaping reserves
+up to six bytes per retained raw byte; document generation independently enforces
+32 MiB. This is a focused capture bound, not a fully streaming metadata architecture.
+
+Process ownership begins while SIGINT is deferred around Popen. The acquired handle,
+POSIX group, streams and workers are cleaned in finally. Nonblocking pipe reads permit
+bounded worker stopping even if an escaped process retains a pipe. Expected cleanup
+errors are recorded alongside the primary outcome. Known scalar conversions are
+normalized inside the YAML loader; filesystem helpers normalize expected OS errors.
+Unexpected programming defects are not blanket-converted into ordinary input errors.

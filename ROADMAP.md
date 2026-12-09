@@ -6,6 +6,9 @@ Schema-1 configuration/evidence, all six initial checks, sequential dependencies
 bounded output, timeouts, best-effort Ctrl+C cancellation, artifact integrity,
 JSON/Markdown, CLI, tests, packaging and cross-platform CI configuration.
 Local verification results are recorded in docs/development/session-report.md.
+The historical audit and selected v0.1 hardening resolutions are preserved in
+docs/development/audit-findings.md and docs/development/hardening-report.md. The
+complete 36-task backlog, including unimplemented work, is in docs/development/backlog.md.
 
 ## Planned releases (not implemented)
 

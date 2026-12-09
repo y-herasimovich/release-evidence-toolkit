@@ -29,3 +29,16 @@ The default root is the configuration's parent. `--root` selects another root an
 the configuration must be inside it. All checks are required; any failed prerequisite
 skips its dependent checks. There are no optional checks, retries or parallel runs.
 Schema changes require an explicit new version; no implicit migrations are performed.
+
+Hardening does not add configuration fields or change schema_version. Numeric and
+timestamp/boolean constructor failures become sanitized configuration errors (exit 2),
+including explicitly tagged malformed scalars and integers above Python's conversion
+limit. Loading and validation never start commands.
+
+capture_output remains opt-in, with max_output_bytes per stream. All command checks
+also share a fixed 2 MiB raw-byte retention budget per workflow, including stdout and
+stderr together. When either limit is reached, excess bytes are drained/discarded;
+checks keep running and preserve their actual status/exit code. output_truncated and
+the result summary disclose truncation. Allocation between concurrent stdout/stderr
+drainers is not deterministic. A byte boundary can split UTF-8; replacement decoding
+is still used. There is no implicit environment interpolation or secret redaction.
