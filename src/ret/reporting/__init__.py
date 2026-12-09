@@ -1,12 +1,45 @@
 """Pure, deterministic renderers for existing evidence."""
 
 import json
+from collections.abc import Iterable
+from io import StringIO
 
+from ret.domain.limits import MAX_DOCUMENT_BYTES
 from ret.domain.models import Evidence
+from ret.errors import OperationError
+
+_CONTROL_ESCAPES = {code: f"\\x{code:02x}" for code in (*range(32), *range(127, 160))}
+_JSON_ESCAPES = {code: f"\\u{code:04x}" for code in range(127, 160)}
+
+
+def terminal_text(value: str) -> str:
+    """Encode controls in untrusted fields; renderers add their own layout separately."""
+    return value.translate(_CONTROL_ESCAPES)
+
+
+def _bounded_text(chunks: Iterable[str]) -> str:
+    output = StringIO()
+    size = 0
+    for chunk in chunks:
+        size += len(chunk.encode("utf-8"))
+        if size > MAX_DOCUMENT_BYTES:
+            raise OperationError(
+                "Generated document exceeds 32 MiB; reduce metadata or artifact count."
+            )
+        output.write(chunk)
+    return output.getvalue()
 
 
 def canonical_json(value: object) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n"
+    encoder = json.JSONEncoder(ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
+
+    def chunks() -> Iterable[str]:
+        for chunk in encoder.iterencode(value):
+            # C0 is already escaped by JSON; escape DEL/C1 without changing parsed values.
+            yield chunk.translate(_JSON_ESCAPES)
+        yield "\n"
+
+    return _bounded_text(chunks())
 
 
 def json_report(evidence: Evidence) -> str:
@@ -15,9 +48,10 @@ def json_report(evidence: Evidence) -> str:
 
 def markdown_text(value: str) -> str:
     # Render untrusted names, paths and summaries as plain text in Markdown.
+    value = terminal_text(value)
     for character in "\\`*_{}[]<>()#+.!|":
         value = value.replace(character, "\\" + character)
-    return value.replace("\r", " ").replace("\n", " ")
+    return value
 
 
 def markdown_report(evidence: Evidence) -> str:
@@ -69,4 +103,4 @@ def markdown_report(evidence: Evidence) -> str:
             "",
         ]
     )
-    return "\n".join(lines)
+    return _bounded_text(("\n" if index else "") + line for index, line in enumerate(lines))

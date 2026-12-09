@@ -6,6 +6,10 @@ from ret.errors import OperationError
 
 
 def portable_path(value: str, *, glob: bool = False) -> str:
+    try:
+        value.encode("utf-8")
+    except UnicodeError as exc:
+        raise ValueError("Paths must contain valid Unicode text.") from exc
     parts = value.split("/")
     if (
         not value
@@ -27,16 +31,35 @@ def portable_path(value: str, *, glob: bool = False) -> str:
 
 
 def reject_links(path: Path) -> None:
-    for candidate in (*reversed(path.absolute().parents), path.absolute()):
-        if candidate.is_symlink() or candidate.is_junction():
-            raise OperationError("Symbolic links and junctions are not supported.")
+    try:
+        absolute = path.absolute()
+        for candidate in (*reversed(absolute.parents), absolute):
+            if candidate.is_symlink() or candidate.is_junction():
+                raise OperationError("Symbolic links and junctions are not supported.")
+    except (OSError, ValueError) as exc:
+        raise OperationError(
+            "Cannot inspect path; check length, permissions and filesystem access."
+        ) from exc
+
+
+def resolve_path(path: Path) -> Path:
+    try:
+        return path.resolve()
+    except (OSError, ValueError, RuntimeError) as exc:
+        # Python 3.12 reports a symlink-resolution loop as RuntimeError.
+        raise OperationError("Cannot resolve path; check length, permissions and links.") from exc
 
 
 def project_root(path: Path) -> Path:
     reject_links(path)
-    root = path.resolve()
-    if not root.is_dir():
-        raise OperationError("The project root must be an accessible directory.")
+    root = resolve_path(path)
+    try:
+        if not root.is_dir():
+            raise OperationError("The project root must be an accessible directory.")
+    except (OSError, ValueError) as exc:
+        raise OperationError(
+            "Cannot access the project root; check permissions and path length."
+        ) from exc
     return root
 
 
@@ -47,6 +70,6 @@ def contained(root: Path, relative: str) -> Path:
         raise OperationError(str(exc)) from exc
     result = root.joinpath(*relative.split("/"))
     reject_links(result)
-    if not result.resolve().is_relative_to(root):
+    if not resolve_path(result).is_relative_to(root):
         raise OperationError("Path escapes the project root.")
     return result

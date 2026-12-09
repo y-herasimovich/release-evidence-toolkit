@@ -24,6 +24,8 @@ def inspect_git(root: Path, output: str) -> GitState:
     head = run_process(
         [*common, "rev-parse", "--verify", "HEAD"], root, 10, capture=True, limit=256
     )
+    if head.status == "cancelled":
+        raise KeyboardInterrupt
     status = run_process(
         [
             *common,
@@ -41,6 +43,8 @@ def inspect_git(root: Path, output: str) -> GitState:
         capture=True,
         limit=65536,
     )
+    if status.status == "cancelled":
+        raise KeyboardInterrupt
     if status.status != "passed":
         return GitState(available=False, reason="git_status_failed")
     commit = (head.stdout or "").strip() if head.status == "passed" else None

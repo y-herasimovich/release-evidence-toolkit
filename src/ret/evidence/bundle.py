@@ -8,12 +8,11 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from ret.domain.limits import MAX_DOCUMENT_BYTES
 from ret.domain.models import Artifact, ArtifactManifest, Evidence
 from ret.domain.paths import reject_links
 from ret.errors import OperationError, VerificationError
 from ret.reporting import canonical_json, json_report, markdown_report
-
-MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
 
 
 def sums_text(artifacts: list[Artifact]) -> str:

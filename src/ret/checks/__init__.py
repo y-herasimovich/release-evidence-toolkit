@@ -18,6 +18,7 @@ from ret.domain.models import CheckResult, ErrorInfo, Status
 from ret.domain.paths import contained
 from ret.errors import ArtifactNotFoundError, OperationError
 from ret.evidence.artifacts import discover
+from ret.execution.capture import CaptureBudget
 from ret.execution.process import run_process
 from ret.git import inspect_git
 
@@ -26,7 +27,9 @@ class CheckRunner(Protocol):
     def __call__(self, check: Check, root: Path, version: str, output: str) -> CheckResult: ...
 
 
-def run_check(check: Check, root: Path, version: str, output: str) -> CheckResult:
+def run_check(
+    check: Check, root: Path, version: str, output: str, *, budget: CaptureBudget | None = None
+) -> CheckResult:
     started = datetime.now(UTC)
     clock = time.monotonic()
     status: Status = "passed"
@@ -44,6 +47,7 @@ def run_check(check: Check, root: Path, version: str, output: str) -> CheckResul
                 check.timeout_seconds,
                 capture=check.capture_output,
                 limit=check.max_output_bytes,
+                budget=budget,
             )
             status, exit_code = result.status, result.exit_code
             stdout, stderr, truncated = result.stdout, result.stderr, result.truncated
@@ -54,7 +58,11 @@ def run_check(check: Check, root: Path, version: str, output: str) -> CheckResul
                 "cancelled": "Command interrupted.",
                 "error": "Command could not execute or capture output.",
             }[status]
-            if status in {"error", "timed_out", "cancelled"}:
+            if truncated:
+                summary += " Captured output truncated by a stream/run limit or stopped drain."
+            if result.cleanup_errors:
+                summary += " Cleanup diagnostics: " + ", ".join(result.cleanup_errors) + "."
+            if status in {"error", "timed_out", "cancelled"} or result.cleanup_errors:
                 error = ErrorInfo(code=result.error_code or status, message=summary)
         elif isinstance(check, (RequiredFileCheck, ForbiddenFileCheck, VersionMatchCheck)):
             path = contained(root, check.path)

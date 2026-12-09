@@ -8,11 +8,11 @@ import typer
 
 from ret import __version__
 from ret.config import load_configuration
-from ret.domain.paths import project_root, reject_links
+from ret.domain.paths import project_root, reject_links, resolve_path
 from ret.errors import ConfigurationError, OperationError, VerificationError
 from ret.evidence.bundle import load_evidence
 from ret.execution.workflow import run_workflow
-from ret.reporting import json_report, markdown_report
+from ret.reporting import json_report, markdown_report, terminal_text
 from ret.verification import verify_bundle
 
 app = typer.Typer(
@@ -33,7 +33,7 @@ class ExitCode(IntEnum):
 
 
 def fail(message: str, code: ExitCode) -> NoReturn:
-    typer.echo(f"Error: {message}", err=True)
+    typer.echo(terminal_text(f"Error: {message}"), err=True)
     raise typer.Exit(code)
 
 
@@ -92,7 +92,7 @@ def init(config: Annotated[Path, typer.Option("--config", "-c")] = Path("release
 def configuration_root(config: Path, root: Path | None) -> Path:
     selected = project_root(root if root is not None else config.absolute().parent)
     reject_links(config)
-    if not config.resolve().is_relative_to(selected):
+    if not resolve_path(config).is_relative_to(selected):
         raise ConfigurationError("Configuration must be inside the selected project root.")
     return selected
 
@@ -120,7 +120,7 @@ def run(
         selected = configuration_root(config, root)
         evidence, bundle = run_workflow(configuration, digest, selected)
         typer.echo(f"Release status: {evidence.status.upper()}")
-        typer.echo(f"Evidence: {bundle.relative_to(selected).as_posix()}")
+        typer.echo(terminal_text(f"Evidence: {bundle.relative_to(selected).as_posix()}"))
         codes = {
             "passed": ExitCode.OK,
             "failed": ExitCode.CHECK_FAILED,
@@ -130,7 +130,9 @@ def run(
         raise typer.Exit(codes[evidence.status])
     except ConfigurationError as exc:
         fail(str(exc), ExitCode.INVALID_CONFIGURATION)
-    except (OperationError, OSError):
+    except OperationError as exc:
+        fail(str(exc), ExitCode.OPERATION_ERROR)
+    except OSError:
         fail(
             "Operation failed; check project root, paths, output access and storage.",
             ExitCode.OPERATION_ERROR,
@@ -172,7 +174,9 @@ def report(
                 stream.write(rendered)
     except VerificationError as exc:
         fail(str(exc), ExitCode.VERIFICATION_FAILED)
-    except (OSError, OperationError):
+    except OperationError as exc:
+        fail(str(exc), ExitCode.OPERATION_ERROR)
+    except OSError:
         fail(
             "Cannot create report; output must be a new accessible regular path.",
             ExitCode.OPERATION_ERROR,

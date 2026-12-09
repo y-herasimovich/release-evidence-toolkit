@@ -130,6 +130,24 @@ class Configuration(Model):
 class UniqueSafeLoader(yaml.SafeLoader):
     """Reject duplicate mapping keys instead of silently choosing a value."""
 
+    def construct_object(self, node: yaml.Node, deep: bool = False) -> Any:
+        # PyYAML's built-in scalar constructors can raise Python conversion errors.
+        # Scope normalization here, not around model validation or arbitrary code.
+        if isinstance(node, yaml.ScalarNode):
+            tag = node.tag.removeprefix("tag:yaml.org,2002:")
+            if tag == "timestamp" and self.timestamp_regexp.match(node.value) is None:
+                raise ConfigurationError("Invalid YAML timestamp scalar; use ISO date/time syntax.")
+            if tag == "bool" and node.value.lower() not in self.bool_values:
+                raise ConfigurationError("Invalid YAML boolean scalar; use true or false.")
+            if tag in {"int", "float", "timestamp"}:
+                try:
+                    return super().construct_object(node, deep=deep)
+                except (ValueError, OverflowError) as exc:
+                    raise ConfigurationError(
+                        "Invalid YAML scalar; check numeric limits and numeric/date tag syntax."
+                    ) from exc
+        return super().construct_object(node, deep=deep)
+
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, Any]:
         mapping: dict[Hashable, Any] = {}
         for key_node, value_node in node.value:
@@ -137,7 +155,7 @@ class UniqueSafeLoader(yaml.SafeLoader):
                 raise ConfigurationError("YAML mapping keys must be strings.")
             key = self.construct_scalar(key_node)
             if key in mapping:
-                raise ConfigurationError(f"Duplicate YAML key: {key}")
+                raise ConfigurationError("Duplicate YAML mapping key; keys must be unique.")
             mapping[key] = self.construct_object(value_node, deep=deep)
         return mapping
 
@@ -164,7 +182,10 @@ def load_configuration(path: Path) -> tuple[Configuration, str]:
         details = []
         for item in exc.errors(include_url=False, include_input=False):
             location = ".".join(str(part) for part in item["loc"]) or "configuration"
-            details.append(f"{location}: {item['msg']}")
+            message = item["msg"]
+            if item["type"] in {"union_tag_invalid", "union_tag_not_found"}:
+                message = "Missing or unknown check type; use a documented built-in type."
+            details.append(f"{location}: {message}")
         raise ConfigurationError("Invalid configuration: " + "; ".join(details)) from exc
     except yaml.YAMLError as exc:
         location = ""

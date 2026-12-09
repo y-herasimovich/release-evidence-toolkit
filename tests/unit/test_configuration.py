@@ -70,7 +70,10 @@ def test_unsafe_or_malformed_yaml_is_rejected(tmp_path: Path, text: str) -> None
         load_configuration(path)
 
 
-def test_validation_never_executes_configured_commands(tmp_path: Path) -> None:
+def test_validation_never_executes_configured_commands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
     import sys
 
     data = deepcopy(BASE)
@@ -78,14 +81,36 @@ def test_validation_never_executes_configured_commands(tmp_path: Path) -> None:
     data["checks"][0]["command"] = [
         sys.executable,
         "-c",
-        "from pathlib import Path; Path('MUST_NOT_EXIST').touch()",
+        f"from pathlib import Path; Path({str(marker)!r}).touch()",
     ]
     path = tmp_path / "release.yaml"
     path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    different = tmp_path / "different-cwd"
+    different.mkdir()
+    monkeypatch.chdir(different)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Validation must not start any subprocess, regardless of cwd.")
+
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
     config, digest = load_configuration(path)
     assert config.checks[0].id == "tests"
     assert len(digest) == 64
     assert not marker.exists()
+
+
+def test_unexpected_model_defects_are_not_hidden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "release.yaml"
+    path.write_text(yaml.safe_dump(BASE))
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("synthetic programming defect")
+
+    monkeypatch.setattr(Configuration, "model_validate", broken)
+    with pytest.raises(RuntimeError, match="programming defect"):
+        load_configuration(path)
 
 
 def test_configuration_hash_tracks_exact_input_bytes(tmp_path: Path) -> None:

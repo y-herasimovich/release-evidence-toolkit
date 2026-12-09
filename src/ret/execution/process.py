@@ -1,17 +1,21 @@
-"""Launch without a shell; drain streams with fixed memory and terminate on timeout."""
+"""Own the child lifecycle, drain without blocking shutdown, and retain bounded output."""
 
 import os
 import shutil
 import signal
 import subprocess
 import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO
+from types import FrameType
+from typing import IO
 
 from ret.domain.models import Status
+from ret.execution.capture import CaptureBudget
 
-# Do not inherit application tokens, Python injection variables or Git configuration overrides.
 ENVIRONMENT_KEYS = (
     "PATH",
     "SYSTEMROOT",
@@ -24,6 +28,9 @@ ENVIRONMENT_KEYS = (
     "LANG",
     "LC_ALL",
 )
+DRAIN_GRACE_SECONDS = 0.5
+CLEANUP_WAIT_SECONDS = 2.0
+WORKER_STOP_SECONDS = 0.5
 
 
 @dataclass(frozen=True)
@@ -34,89 +41,184 @@ class ProcessResult:
     stderr: str | None = None
     truncated: bool = False
     error_code: str | None = None
+    cleanup_errors: tuple[str, ...] = ()
+
+
+@contextmanager
+def _defer_interrupts() -> Iterator[list[bool]]:
+    """Record repeated SIGINT while acquiring ownership or performing bounded cleanup."""
+    interrupted = [False]
+    if threading.current_thread() is not threading.main_thread():
+        yield interrupted
+        return
+
+    def record(signum: int, frame: FrameType | None) -> None:
+        interrupted[0] = True
+
+    previous = signal.signal(signal.SIGINT, record)
+    try:
+        yield interrupted
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+def _join_workers(threads: list[threading.Thread], seconds: float) -> None:
+    deadline = time.monotonic() + seconds
+    for thread in threads:
+        thread.join(timeout=max(0.0, deadline - time.monotonic()))
+
+
+def _cleanup(
+    process: subprocess.Popen[bytes],
+    threads: list[threading.Thread],
+    streams: list[IO[bytes]],
+    stop: threading.Event,
+) -> tuple[tuple[str, ...], bool]:
+    errors: list[str] = []
+    with _defer_interrupts() as interrupted:
+        try:
+            # This group belongs to the Popen started with start_new_session=True.
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL)
+            elif process.poll() is None:
+                process.kill()
+        except ProcessLookupError:
+            pass
+        except OSError:
+            errors.append("process_termination_failed")
+        try:
+            process.wait(timeout=CLEANUP_WAIT_SECONDS)
+        except subprocess.TimeoutExpired:
+            errors.append("child_reap_timeout")
+        except OSError:
+            errors.append("child_reap_failed")
+        try:
+            _join_workers(threads, WORKER_STOP_SECONDS)
+        finally:
+            stop.set()
+        _join_workers(threads, WORKER_STOP_SECONDS)
+        if any(thread.is_alive() for thread in threads):
+            errors.append("output_worker_shutdown_failed")
+        # Drainers own their streams. Close only streams whose worker never started.
+        for stream in streams[len(threads) :]:
+            try:
+                stream.close()
+            except OSError:
+                errors.append("output_close_failed")
+    return tuple(errors), interrupted[0]
 
 
 def run_process(
-    argv: list[str], root: Path, timeout: int, *, capture: bool = False, limit: int = 65536
+    argv: list[str],
+    root: Path,
+    timeout: int,
+    *,
+    capture: bool = False,
+    limit: int = 65536,
+    budget: CaptureBudget | None = None,
 ) -> ProcessResult:
-    # Windows may dispatch .bat/.cmd through a shell even with shell=False.
     if os.name == "nt":
         resolved = shutil.which(argv[0], path=str(root) + os.pathsep + os.environ.get("PATH", ""))
         if Path(resolved or argv[0]).suffix.lower() in {".bat", ".cmd"}:
             return ProcessResult("error", None, error_code="batch_file_unsupported")
     environment = {key: os.environ[key] for key in ENVIRONMENT_KEYS if key in os.environ}
+    retention = budget if budget is not None else CaptureBudget()
     buffers = [bytearray(), bytearray()]
     truncated = [False, False]
-
-    def drain(stream: BinaryIO, index: int) -> None:
-        try:
-            while chunk := stream.read(8192):
-                remaining = limit - len(buffers[index])
-                buffers[index].extend(chunk[:remaining])
-                if len(chunk) > remaining:
-                    truncated[index] = True
-        except (OSError, ValueError):
-            truncated[index] = True
-        finally:
-            stream.close()
-
-    try:
-        process = subprocess.Popen(
-            argv,
-            cwd=root,
-            env=environment,
-            shell=False,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
-            stderr=subprocess.PIPE if capture else subprocess.DEVNULL,
-            start_new_session=os.name == "posix",
-        )
-    except FileNotFoundError:
-        return ProcessResult("error", None, error_code="executable_not_found")
-    except (OSError, ValueError):
-        return ProcessResult("error", None, error_code="process_start_failed")
-
+    read_failed = [False, False]
+    drain_stopped = [False, False]
+    stop = threading.Event()
     threads: list[threading.Thread] = []
-    if capture:
-        for index, stream in enumerate((process.stdout, process.stderr)):
-            assert stream is not None
-            thread = threading.Thread(target=drain, args=(stream, index), daemon=True)
-            thread.start()
-            threads.append(thread)
+    streams: list[IO[bytes]] = []
+    process: subprocess.Popen[bytes] | None = None
+    status: Status = "error"
+    error_code: str | None = None
+    cleanup_errors: tuple[str, ...] = ()
 
-    def terminate() -> None:
+    def drain(stream: IO[bytes], index: int) -> None:
+        eof = False
         try:
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGKILL)
-            else:
-                process.kill()
-        except ProcessLookupError:
-            pass
-        process.wait()
+            while not stop.is_set():
+                try:
+                    chunk = os.read(stream.fileno(), 8192)
+                except BlockingIOError:
+                    stop.wait(0.01)
+                    continue
+                if not chunk:
+                    eof = True
+                    break
+                prefix = chunk[: max(0, limit - len(buffers[index]))]
+                retained = retention.take(prefix)
+                buffers[index].extend(retained)
+                truncated[index] |= len(retained) < len(chunk)
+        except (OSError, ValueError):
+            read_failed[index] = True
+        finally:
+            truncated[index] |= not eof
+            drain_stopped[index] = not eof
+            try:
+                stream.close()
+            except OSError:
+                read_failed[index] = True
 
-    status: Status
     try:
+        # Defer SIGINT until Popen has returned an owned process handle.
+        with _defer_interrupts() as starting_interrupt:
+            try:
+                process = subprocess.Popen(
+                    argv,
+                    cwd=root,
+                    env=environment,
+                    shell=False,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
+                    stderr=subprocess.PIPE if capture else subprocess.DEVNULL,
+                    start_new_session=os.name == "posix",
+                )
+                streams = [
+                    stream for stream in (process.stdout, process.stderr) if stream is not None
+                ]
+            except FileNotFoundError:
+                return ProcessResult("error", None, error_code="executable_not_found")
+            except (OSError, ValueError):
+                return ProcessResult("error", None, error_code="process_start_failed")
+        if starting_interrupt[0]:
+            raise KeyboardInterrupt
+        if capture:
+            with _defer_interrupts() as worker_interrupt:
+                for index, stream in enumerate(streams):
+                    os.set_blocking(stream.fileno(), False)
+                    thread = threading.Thread(target=drain, args=(stream, index), daemon=True)
+                    thread.start()
+                    threads.append(thread)
+            if worker_interrupt[0]:
+                raise KeyboardInterrupt
         code = process.wait(timeout=timeout)
         status = "passed" if code == 0 else "failed"
+        _join_workers(threads, DRAIN_GRACE_SECONDS)
     except subprocess.TimeoutExpired:
-        terminate()
         status = "timed_out"
     except KeyboardInterrupt:
-        terminate()
         status = "cancelled"
-    # A descendant retaining stdout after its parent exits must not hang RET.
-    for thread in threads:
-        thread.join(timeout=1)
-    if any(thread.is_alive() for thread in threads):
-        terminate()
-        for thread in threads:
-            thread.join(timeout=1)
-        if any(thread.is_alive() for thread in threads):
-            return ProcessResult("error", process.returncode, error_code="output_stream_not_closed")
+    except OSError:
+        status, error_code = "error", "process_io_failed"
+    finally:
+        if process is not None:
+            cleanup_errors, interrupted = _cleanup(process, threads, streams, stop)
+            if interrupted:
+                status = "cancelled"
+    if any(read_failed):
+        cleanup_errors += ("output_read_failed",)
+    if any(drain_stopped):
+        cleanup_errors += ("output_stream_not_closed",)
+    if cleanup_errors and status == "passed":
+        status, error_code = "error", "process_cleanup_failed"
     return ProcessResult(
         status,
-        process.returncode,
+        process.returncode if process is not None else None,
         buffers[0].decode("utf-8", errors="replace") if capture else None,
         buffers[1].decode("utf-8", errors="replace") if capture else None,
         any(truncated),
+        error_code,
+        cleanup_errors,
     )
