@@ -3,8 +3,10 @@
 Preserved from the 9 December 2026 audit of original commit 815c8f503c4f1172765e63cd399ddfad5e42f844.
 This record was created during the subsequent hardening session; it does not invent issue dates or external tickets.
 Titles, problem/scope, acceptance criteria, dependencies and complexity preserve all 36 original tasks.
-Status changes are recorded only for the selected hardening scope. Verification applies to Linux/Python 3.12.14;
-Windows/macOS results and the platform matrix remain unverified. See hardening-report.md for actual evidence.
+The original seven Verified records refer to Linux/Python 3.12.14 hardening.
+Dated Windows and publication-preparation updates below have their own narrower
+scope; the full platform matrix remains unverified. See hardening-report.md and
+publication-preparation.md for the corresponding evidence.
 
 Allowed statuses: Planned, In progress, Implemented, Verified, Blocked, Deferred. S/M/L/XL are relative complexity, not elapsed-time estimates.
 
@@ -41,8 +43,8 @@ Allowed statuses: Planned, In progress, Implemented, Verified, Blocked, Deferred
 | RET-029 / P3 | Planned | Compare evidence across runs | No semantic diff exists; define project/schema/artifact/check comparisons | Comparison identifies added/removed/changed checks/artifacts without claiming authenticity or rerunning checks | RET-023 | M | Product roadmap |
 | RET-030 / P3 | Planned | Specify signing and trust policy | Unsigned manifests cannot authenticate origin; design keys, canonical bytes and trust roots first | Written threat model plus verified synthetic signed/invalid/untrusted cases; trust configuration is explicit and versioned | RET-023 | XL | A11 |
 | RET-031 / P1 | Planned | Pin reviewed CI inputs | Mutable action tags/resolution make audits drift; pin action SHAs and maintain a separate dev lock | Clean CI can reproduce reviewed versions; updates are explicit; package metadata remains usable as a library | None | S | A08 |
-| RET-032 / P1 | Planned | Add branch coverage reporting | Coverage is unknown; introduce maintained dev-only tooling and targeted gaps | Per-module line/branch results are generated offline; lifecycle/error regressions are covered and thresholds reflect measured risk | RET-004, RET-005 | M | Test quality audit |
-| RET-033 / P1 | Planned | Establish dependency advisory checks | No current vulnerability result exists; add reviewed online/offline advisory workflow | Report includes advisory source/date/package matches and explicitly distinguishes unavailable/stale data from a clean result | RET-031 | M | Dependency audit |
+| RET-032 / P1 | Implemented | Add branch coverage reporting | Coverage is unknown; introduce maintained dev-only tooling and targeted gaps | Per-module line/branch results are generated offline; lifecycle/error regressions are covered and thresholds reflect measured risk | RET-004, RET-005 | M | Test quality audit |
+| RET-033 / P1 | Verified | Establish dependency advisory checks | No current vulnerability result exists; add reviewed online/offline advisory workflow | Report includes advisory source/date/package matches and explicitly distinguishes unavailable/stale data from a clean result | RET-031 | M | Dependency audit |
 | RET-034 / P2 | Planned | Inventory redistribution notices/SBOM | Future bundled binaries may redistribute dependencies; track exact components/licenses | A sample distribution contains appropriate licenses/notices and a reproducible component inventory, including native packages | RET-033 | M | License audit |
 | RET-035 / P1 | Planned | Prepare public review documentation | Local evidence links/private disclosure route are incomplete | Clone-only quick start works; local historical evidence is labeled; maintainers select a functioning private disclosure route | Maintainer contact decision | S | A09/A12 |
 | RET-036 / P1 | Planned | Verify installed distributions per platform | CI builds packages but mostly tests editable source | Each supported runner installs built wheel in a separate venv, checks import origin and runs synthetic CLI/verify smoke tests | RET-014, RET-031 | M | A10 |
@@ -51,3 +53,35 @@ RET-007 remains Planned: the v0.1 changes add a capture budget and bounded rende
 RET-009/A06 and unrelated platform, plugin, HTML, SBOM, signing, server and deployment work remain unimplemented.
 RET-021 remains Planned despite the necessary propagation of cancellation from Git inspection; its cross-platform lifecycle scope is broader.
 RET-035 still requires a maintainer decision about a private disclosure channel. No contact or issue tracker has been invented.
+
+Publication preparation on 14 December 2026 adds a measured Windows baseline and
+the development-only coverage configuration (RET-032 Implemented). Coverage is
+91.12% statements and 83.33% branches in the pytest process/threads; subprocesses
+are not instrumented. Cross-platform gap analysis and a justified threshold policy
+remain open, so this broader task is not marked Verified. RET-033 is Verified only
+for the dated 31-package environment and documented online workflow: pip-audit
+2.10.1/PyPI found one pip advisory, then no known vulnerabilities or skips after
+local pip was updated to 26.2. This does not complete RET-031's CI pinning or certify
+other dependency resolutions. See [publication preparation](publication-preparation.md).
+
+## Windows v0.1 compatibility follow-up
+
+All 36 original records above are preserved. Their broad status/acceptance scope is
+not replaced by one native environment. Stable WIN identifiers, reproductions, fixes,
+regressions and actual platform scope are in [windows-hardening.md](windows-hardening.md).
+The previous report's W03 maps to WIN-005, W04 to WIN-003, and W05 to WIN-004.
+
+| Finding | Implemented scope | Remaining broader work |
+| --- | --- | --- |
+| WIN-001 | Portable glob/device validation; remove the reserved-path deprecation | RET-014 matrix, RET-018 collision policy, RET-020 scaling |
+| WIN-002 | Platform-aware metadata consistency with observable mutation/replacement regressions | RET-010 race-resistant handles and RET-011 snapshot policy |
+| WIN-003 | Ordinary temporary Git exclusion file, cleanup and native clean/dirty behavior | RET-014/036 wider environments; RET-022 configurable environment policies |
+| WIN-004 | Local CLI UTF-8, declared capture codecs and explicit invalid-byte handling | RET-022 general environment allowlists; unlisted encodings require reviewed wrappers |
+| WIN-005 | Native strict-mypy platform boundaries | RET-014 full runtime matrix |
+| WIN-006 | Prompt Windows wait/drain Ctrl+C within bounded lifecycle | RET-012 Job Objects/process-tree ownership and RET-021 lifecycle redesign remain Planned |
+| WIN-007 | Validation-recorder privacy boundary and synthetic runtime diagnostic regressions | RET-035 public review/disclosure process; no comprehensive output redaction claim |
+
+Native Windows junction/sharing tests contribute to RET-015 but do not validate
+macOS aliases. A Windows wheel run contributes to RET-036 but does not complete its
+per-platform matrix. No v0.2, plugin, retry, parallel, HTML, SBOM, signing or server
+work is part of this milestone. Historical Linux verification is not a post-change pass.

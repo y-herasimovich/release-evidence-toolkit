@@ -24,3 +24,9 @@ The separate hardening-report.md records new behavior and actual verification.
 The complete original 36-item task list is preserved in backlog.md. Only RET-001–006
 and RET-008 are selected for this session. A fixed finding is not erased, and a
 passing regression is not evidence that unrelated roadmap work has been implemented.
+
+The subsequent native Windows validation and focused v0.1 compatibility milestone
+are recorded separately in [windows-hardening.md](windows-hardening.md), using
+WIN-001 through WIN-007. The original A01–A12 observations and verdict above are
+historical and remain intact. Native Windows results do not retroactively establish
+post-change Linux/macOS verification or complete the broader 36-task roadmap.

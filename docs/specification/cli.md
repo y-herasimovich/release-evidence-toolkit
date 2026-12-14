@@ -26,5 +26,20 @@ Cancellation during a check can publish cancelled evidence and skip remaining ch
 Cancellation before checks or during publication can return 130 without a completed
 bundle. Temporary publication is removed where filesystem access permits; finalization
 is by rename, so no partly written final directory is exposed. Windows descendant
-termination and native console semantics remain unverified. No remote/network operation
+termination remains outside the cleanup guarantee. No remote/network operation
 is introduced by these commands; explicitly configured trusted commands can use the host.
+
+Native Windows dedicated-console tests now exercise Ctrl+C during waiting and
+draining. Windows waits return to Python at intervals of at most 0.1 seconds with
+one monotonic command timeout budget. This improves signal responsiveness, not
+process-tree ownership or a hard real-time cancellation bound. Exit 130 and cancelled
+evidence remain the contract; Windows descendants can survive, including a Python
+payload launched through a venv launcher. RET does not signal processes by name or
+add Job Objects.
+
+RET configures its process-local stdout/stderr text wrappers before top-level
+command/option parsing for UTF-8, including
+redirected JSON/Markdown. Evidence and `report --output` files remain UTF-8 with LF.
+This changes no global Windows code page or caller environment. Consumers of redirected
+CLI output should decode UTF-8 explicitly, even when their own default encoding is
+legacy. Python/non-Python command output follows the separate configuration policy.

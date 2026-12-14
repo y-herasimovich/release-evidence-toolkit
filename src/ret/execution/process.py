@@ -4,6 +4,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -13,6 +14,7 @@ from pathlib import Path
 from types import FrameType
 from typing import IO
 
+from ret.domain.encoding import OutputEncoding
 from ret.domain.models import Status
 from ret.execution.capture import CaptureBudget
 
@@ -31,6 +33,7 @@ ENVIRONMENT_KEYS = (
 DRAIN_GRACE_SECONDS = 0.5
 CLEANUP_WAIT_SECONDS = 2.0
 WORKER_STOP_SECONDS = 0.5
+WINDOWS_WAIT_SECONDS = 0.1
 
 
 @dataclass(frozen=True)
@@ -42,6 +45,38 @@ class ProcessResult:
     truncated: bool = False
     error_code: str | None = None
     cleanup_errors: tuple[str, ...] = ()
+    decoding_errors: bool = False
+
+
+def _terminate_owned(process: subprocess.Popen[bytes]) -> None:
+    """Keep unavailable POSIX APIs behind a type-checkable platform boundary."""
+    if sys.platform == "win32":
+        if process.poll() is None:
+            process.kill()
+    elif os.name == "posix":
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def _decode_output(buffer: bytearray, encoding: OutputEncoding) -> tuple[str, bool]:
+    try:
+        return buffer.decode(encoding), False
+    except UnicodeDecodeError:
+        return buffer.decode(encoding, errors="backslashreplace"), True
+
+
+def _wait_owned(process: subprocess.Popen[bytes], timeout: int) -> int:
+    if sys.platform != "win32":
+        return process.wait(timeout=timeout)
+    # Windows' blocking process wait can defer Python's SIGINT handling. Short
+    # waits return control to Python while keeping one monotonic timeout budget.
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = max(0.0, deadline - time.monotonic())
+        try:
+            return process.wait(timeout=min(WINDOWS_WAIT_SECONDS, remaining))
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= deadline:
+                raise
 
 
 @contextmanager
@@ -78,10 +113,7 @@ def _cleanup(
     with _defer_interrupts() as interrupted:
         try:
             # This group belongs to the Popen started with start_new_session=True.
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGKILL)
-            elif process.poll() is None:
-                process.kill()
+            _terminate_owned(process)
         except ProcessLookupError:
             pass
         except OSError:
@@ -116,12 +148,16 @@ def run_process(
     capture: bool = False,
     limit: int = 65536,
     budget: CaptureBudget | None = None,
+    encoding: OutputEncoding = "utf-8",
 ) -> ProcessResult:
     if os.name == "nt":
         resolved = shutil.which(argv[0], path=str(root) + os.pathsep + os.environ.get("PATH", ""))
         if Path(resolved or argv[0]).suffix.lower() in {".bat", ".cmd"}:
             return ProcessResult("error", None, error_code="batch_file_unsupported")
     environment = {key: os.environ[key] for key in ENVIRONMENT_KEYS if key in os.environ}
+    # Fixed by RET, never inherited from arbitrary Python startup settings. This
+    # controls Python stdio only; other programs must use their declared codec.
+    environment["PYTHONIOENCODING"] = f"{encoding}:strict"
     retention = budget if budget is not None else CaptureBudget()
     buffers = [bytearray(), bytearray()]
     truncated = [False, False]
@@ -193,7 +229,7 @@ def run_process(
                     threads.append(thread)
             if worker_interrupt[0]:
                 raise KeyboardInterrupt
-        code = process.wait(timeout=timeout)
+        code = _wait_owned(process, timeout)
         status = "passed" if code == 0 else "failed"
         _join_workers(threads, DRAIN_GRACE_SECONDS)
     except subprocess.TimeoutExpired:
@@ -213,12 +249,15 @@ def run_process(
         cleanup_errors += ("output_stream_not_closed",)
     if cleanup_errors and status == "passed":
         status, error_code = "error", "process_cleanup_failed"
+    stdout, stdout_errors = _decode_output(buffers[0], encoding) if capture else (None, False)
+    stderr, stderr_errors = _decode_output(buffers[1], encoding) if capture else (None, False)
     return ProcessResult(
         status,
         process.returncode if process is not None else None,
-        buffers[0].decode("utf-8", errors="replace") if capture else None,
-        buffers[1].decode("utf-8", errors="replace") if capture else None,
+        stdout,
+        stderr,
         any(truncated),
         error_code,
         cleanup_errors,
+        decoding_errors=stdout_errors or stderr_errors,
     )

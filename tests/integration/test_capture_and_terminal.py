@@ -17,7 +17,7 @@ def test_run_budget_preserves_outcomes_and_publishes_evidence(
     project: Path, control_bytes: bool
 ) -> None:
     path = project / "release.yaml"
-    config = yaml.safe_load(path.read_text())
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
     if control_bytes:
         program = "import sys; sys.stdout.buffer.write(bytes(1048576))"
     else:
@@ -36,12 +36,13 @@ def test_run_budget_preserves_outcomes_and_publishes_evidence(
         }
         for n in range(count)
     ]
-    path.write_text(yaml.safe_dump(config))
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
     result = subprocess.run(
         [sys.executable, "-m", "ret", "run", "-c", str(path)],
         cwd=project,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
@@ -62,7 +63,7 @@ def test_run_budget_preserves_outcomes_and_publishes_evidence(
 
 
 def test_capture_exhaustion_preserves_failure_and_dependency_skip(project: Path) -> None:
-    config = yaml.safe_load((project / "release.yaml").read_text())
+    config = yaml.safe_load((project / "release.yaml").read_text(encoding="utf-8"))
     config["checks"] = [
         {
             "id": "fill",
@@ -87,10 +88,12 @@ def test_capture_exhaustion_preserves_failure_and_dependency_skip(project: Path)
         },
         {"id": "dependent", "type": "required-file", "path": "LICENSE", "depends_on": ["failure"]},
     ]
-    (project / "release.yaml").write_text(yaml.safe_dump(config))
+    (project / "release.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
     result = CliRunner().invoke(app, ["run", "-c", str(project / "release.yaml")])
     assert result.exit_code == 1
-    data = json.loads(next((project / ".ret/evidence").glob("run-*/evidence.json")).read_text())
+    data = json.loads(
+        next((project / ".ret/evidence").glob("run-*/evidence.json")).read_text(encoding="utf-8")
+    )
     assert [check["status"] for check in data["checks"]] == ["passed", "failed", "skipped"]
     assert data["checks"][1]["exit_code"] == 7
     assert data["checks"][1]["output_truncated"]
@@ -98,7 +101,7 @@ def test_capture_exhaustion_preserves_failure_and_dependency_skip(project: Path)
 
 def test_unicode_command_output_roundtrips_without_loss(project: Path) -> None:
     expected = "Zażółć gęślą jaźń 🙂 漢字"
-    config = yaml.safe_load((project / "release.yaml").read_text())
+    config = yaml.safe_load((project / "release.yaml").read_text(encoding="utf-8"))
     config["checks"] = [
         {
             "id": "unicode",
@@ -107,10 +110,12 @@ def test_unicode_command_output_roundtrips_without_loss(project: Path) -> None:
             "capture_output": True,
         }
     ]
-    (project / "release.yaml").write_text(yaml.safe_dump(config))
+    (project / "release.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
     result = CliRunner().invoke(app, ["run", "-c", str(project / "release.yaml")])
     assert result.exit_code == 0
-    data = json.loads(next((project / ".ret/evidence").glob("run-*/evidence.json")).read_text())
+    data = json.loads(
+        next((project / ".ret/evidence").glob("run-*/evidence.json")).read_text(encoding="utf-8")
+    )
     assert data["checks"][0]["stdout"] == expected
     assert not data["checks"][0]["output_truncated"]
 
@@ -125,17 +130,18 @@ def test_report_controls_are_visible_and_json_is_faithful(
         + "[2J]0;synthetic"
     )
     path = bundle / "evidence.json"
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     data["project"]["name"] = payload
     data["checks"][0]["summary"] = payload
     data["checks"][0]["stdout"] = payload
-    path.write_text(json.dumps(data, ensure_ascii=False))
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     before = {p.name: p.read_bytes() for p in bundle.iterdir()}
     result = subprocess.run(
         [sys.executable, "-m", "ret", "report", str(bundle), "--format", format],
         cwd=project,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=10,
     )
     assert result.returncode == 0, result.stderr

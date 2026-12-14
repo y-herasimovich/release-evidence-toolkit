@@ -9,6 +9,7 @@ python -m venv .venv
 # POSIX:
 . .venv/bin/activate
 # Windows PowerShell instead: .venv\Scripts\Activate.ps1
+python -m pip install --upgrade "pip>=26.2"
 python -m pip install -e ".[dev]"
 python -m ruff format --check .
 python -m ruff check .
@@ -17,6 +18,21 @@ python -m pytest
 python -m build
 ret --version
 ```
+
+Optional statement/branch coverage uses the development dependency and writes only
+under ignored `.ret/coverage`:
+
+```sh
+python -m coverage run -m pytest
+python -m coverage report
+python -m coverage json
+```
+
+This measures the pytest process and its threads; spawned Python processes are not
+instrumented. A command exercised only in a subprocess can therefore appear uncovered.
+See [publication preparation](docs/development/publication-preparation.md) for the
+measured baseline, advisory-audit recipe and evidence isolation requirements. Coverage
+percentages are observations, not a substitute for meaningful failure tests.
 
 Tests run without network access after dependencies are installed. Temporary synthetic
 repositories and artifacts live under `.ret/test-temp`; pytest replaces this test-only

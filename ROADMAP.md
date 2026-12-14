@@ -9,6 +9,8 @@ Local verification results are recorded in docs/development/session-report.md.
 The historical audit and selected v0.1 hardening resolutions are preserved in
 docs/development/audit-findings.md and docs/development/hardening-report.md. The
 complete 36-task backlog, including unimplemented work, is in docs/development/backlog.md.
+The focused Windows v0.1 compatibility work is recorded separately in
+docs/development/windows-hardening.md; it does not begin v0.2 development.
 
 ## Planned releases (not implemented)
 

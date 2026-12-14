@@ -20,6 +20,7 @@ def invoke(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
         cwd=project,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         timeout=15,
     )
 
@@ -27,7 +28,12 @@ def invoke(project: Path, *args: str) -> subprocess.CompletedProcess[str]:
 def cancel_cli(project: Path) -> subprocess.CompletedProcess[str]:
     args = [sys.executable, "-m", "ret", "run"]
     process = subprocess.Popen(
-        args, cwd=project, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        args,
+        cwd=project,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
     )
     marker = project / "waiting.pid"
     try:

@@ -48,6 +48,7 @@ def run_check(
                 capture=check.capture_output,
                 limit=check.max_output_bytes,
                 budget=budget,
+                encoding=check.output_encoding,
             )
             status, exit_code = result.status, result.exit_code
             stdout, stderr, truncated = result.stdout, result.stderr, result.truncated
@@ -60,6 +61,8 @@ def run_check(
             }[status]
             if truncated:
                 summary += " Captured output truncated by a stream/run limit or stopped drain."
+            if result.decoding_errors:
+                summary += f" Output decoding ({check.output_encoding}) used visible byte escapes."
             if result.cleanup_errors:
                 summary += " Cleanup diagnostics: " + ", ".join(result.cleanup_errors) + "."
             if status in {"error", "timed_out", "cancelled"} or result.cleanup_errors:

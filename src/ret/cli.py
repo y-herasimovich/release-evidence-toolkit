@@ -1,8 +1,10 @@
 """CLI input and exit-code translation; business logic lives in separate modules."""
 
+import sys
 from enum import IntEnum
+from io import TextIOWrapper
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, Any, NoReturn
 
 import typer
 
@@ -15,7 +17,21 @@ from ret.execution.workflow import run_workflow
 from ret.reporting import json_report, markdown_report, terminal_text
 from ret.verification import verify_bundle
 
-app = typer.Typer(
+
+def _configure_standard_streams() -> None:
+    # Process-local wrappers only, including errors raised before command parsing.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
+class RetCLI(typer.Typer):
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        _configure_standard_streams()
+        return super().__call__(*args, **kwargs)
+
+
+app = RetCLI(
     no_args_is_help=True,
     invoke_without_command=True,
     pretty_exceptions_enable=False,
@@ -39,6 +55,9 @@ def fail(message: str, code: ExitCode) -> NoReturn:
 
 @app.callback()
 def main(version: Annotated[bool, typer.Option("--version", is_eager=True)] = False) -> None:
+    # Configure only this process's text wrappers, including redirected streams.
+    # Windows console code pages and the caller's environment remain unchanged.
+    _configure_standard_streams()
     if version:
         typer.echo(f"ret {__version__}")
         raise typer.Exit()
@@ -137,6 +156,7 @@ def run(
             "Operation failed; check project root, paths, output access and storage.",
             ExitCode.OPERATION_ERROR,
         )
+
     except KeyboardInterrupt:
         fail("Interrupted before evidence could be finalized.", ExitCode.CANCELLED)
 

@@ -1,14 +1,17 @@
 # Offline repository transfer after hardening is committed
 
-The actual repository is `/workspace/RET` on the selected Linux Cloud computer.
-No mapping to `S:\Projects\RET` has been established. Nothing in this procedure
-claims that the repository already exists on the user's Windows computer.
+This procedure records the original Linux-to-Windows handoff. Its source checkout
+was `/workspace/RET`; the repository now exists natively at `S:\Projects\RET`, as
+recorded in [the platform status](platforms.md). The restore commands below are
+for a new empty destination and must never be run against the existing checkout.
 
 Git 2.56.1 provides local bundle creation, verification and fetch. The exact init
 commands below require Git 2.28+ for --initial-branch. The client can
 present a local artifact link and, where supported, **Save as…** a local copy. No
-connected Windows filesystem or dedicated direct-to-Windows export tool is available
-in this session. No repository has been uploaded, pushed or published.
+connected Windows filesystem or dedicated direct-to-Windows export tool was available
+in that historical session. No repository upload or publication is implied by this
+local transfer procedure. Current Windows backup instructions are in
+[publication preparation](publication-preparation.md).
 
 ## Verify the source revision
 

@@ -60,6 +60,10 @@ failed prerequisites skip dependent checks. Independent checks continue.
 The project root defaults to the configuration's directory; `ret run --root PATH`
 selects another containing root. Paths are relative to that root, not the current shell.
 
+Artifact patterns such as `dist/**/*` support `*`, `?`, character classes and whole
+`**` segments on Windows as well as POSIX. Literal file/output paths still reject
+wildcards. Windows device names, traversal, links and junctions remain unsupported.
+
 A run generates a fresh directory with `evidence.json`, `artifacts.json`,
 `SHA256SUMS` and `report.md`. Evidence records outcomes, UTC times, durations,
 artifact paths/sizes/hashes, configuration digest and available Git state. Artifacts
@@ -97,6 +101,21 @@ cleanup, including Ctrl+C. Detached/escaped sessions remain outside this guarant
 Human reports visibly encode C0/DEL/C1 controls; JSON escapes them while preserving
 parsed values and readable Unicode. Terminal safety does not redact secrets.
 
+RET writes UTF-8 evidence files and CLI text, including redirected reports, without
+changing Windows console settings. Captured command output defaults to UTF-8. For
+a tool that emits another supported encoding, set `output_encoding`, for example
+`output_encoding: cp1251` on that command check. RET sets Python child stdio to the
+declared encoding; other tools retain their own encoding behavior. Invalid bytes
+are retained as visible byte escapes and disclosed in the check summary. RET does
+not guess a program's encoding. See the [encoding policy](docs/specification/configuration.md).
+
+Hashing compares identity, size and modification time across path/handle observations.
+Windows creation/change-time fields are compared within each accessor; POSIX ctime
+also participates across observations. These checks detect observable changes, not
+race-free snapshots. Stop writers and verify again before release. Windows waits
+check for cancellation at short intervals, but only RET's direct child is terminated;
+a virtual-environment launcher can leave its Python payload running as a descendant.
+
 Current limits: no parallelism/retries, plugins, signed evidence, HTML, copying of
 artifacts or automatic migrations. Ctrl+C is best effort; abrupt termination may
 leave an incomplete temporary directory. Version comparison is exact stripped UTF-8
@@ -114,5 +133,9 @@ The initial results are historical; see the [hardening report](docs/development/
 [audit findings](docs/development/audit-findings.md), [36-task backlog](docs/development/backlog.md),
 [CLI error contract](docs/specification/cli.md), and
 [offline Git transfer procedure](docs/development/offline-transfer.md) for the current state.
+The [Windows compatibility register](docs/development/windows-hardening.md) separates
+native Windows results from historical Linux results and unverified macOS behavior.
+The dated [publication preparation review](docs/development/publication-preparation.md)
+records current coverage, dependency auditing, public-review gates and evidence isolation.
 
 Licensed under [Apache-2.0](LICENSE).

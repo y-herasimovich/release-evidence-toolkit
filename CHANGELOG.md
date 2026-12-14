@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — Windows v0.1.0 compatibility
+
+- Add development-only statement/branch coverage configuration and dated publication
+  preparation, advisory-audit and evidence-isolation guidance.
+- Accept portable artifact globs without deprecated Windows reserved-path checks;
+  keep literal paths, reserved devices, links and traversal protections strict.
+- Compare Windows artifact metadata within the appropriate stat accessor while
+  retaining streamed hashes and observable mutation/replacement detection.
+- Use a temporary regular Git exclusion file instead of NUL, without modifying
+  user configuration or Git ownership protections.
+- Emit CLI UTF-8 locally; support explicit captured-output codecs and disclose
+  visible invalid-byte escapes. Keep schema-1 evidence and existing configurations.
+- Make strict mypy platform boundaries explicit and improve Windows Ctrl+C latency
+  with short waits. Direct-child-only termination remains a Windows limitation.
+- Add native regressions and explicit UTF-8 fixture I/O. Historical Linux results
+  are preserved; post-change Linux/macOS runtime verification is not claimed.
+
 ## Unreleased — v0.1.0 hardening
 
 - Clean the owned process lifecycle through POSIX cancellation and output draining;

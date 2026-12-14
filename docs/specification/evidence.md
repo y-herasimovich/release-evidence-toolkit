@@ -68,3 +68,22 @@ Verification success means consistency of recorded integrity, even if the record
 release readiness is failed/error/cancelled. The CLI prints both facts separately.
 No digital signatures or trust roots are implemented. An empty artifact list verifies
 zero files; that is not proof that a release produced distributable artifacts.
+
+## Observable artifact stability
+
+SHA-256 reads at most 1 MiB per iteration. Before opening, while open, after reading,
+and after closing, RET compares file identity (device/inode where the filesystem
+supplies them), size and nanosecond modification time. The streamed byte count must
+also match the original size. POSIX ctime participates across all observations.
+On Windows, path stat may expose creation time as deprecated ctime while descriptor
+fstat exposes change time. RET checks path ctime before/after and handle ctime
+before/after separately, rather than comparing unlike timestamps across accessors.
+Both kinds of observable changes still cause failure. The original source is never
+modified by hashing or verification.
+
+Observable replacement, same-size writes with changed metadata, missing files and
+read failures are rejected. Windows sharing can block a rename/replacement while
+the file is open; this OS denial is distinct from RET detecting a completed swap.
+Filesystem precision, missing identity data, restored metadata, changes between
+observations and changes after hashing limit detection. No race-free snapshot,
+exclusive access or complete TOCTOU defense is claimed. Stop writers and reverify.

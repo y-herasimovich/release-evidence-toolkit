@@ -3,6 +3,7 @@
 import fnmatch
 import hashlib
 import os
+import sys
 from collections.abc import Iterator, Sequence
 from os import stat_result
 from pathlib import Path
@@ -73,13 +74,18 @@ def hash_artifact(root: Path, relative: str) -> Artifact:
             after_open = os.fstat(stream.fileno())
         after = path.stat()
 
-        def signature(stat: stat_result) -> tuple[int, int, int, int, int]:
-            return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+        def signature(stat: stat_result) -> tuple[int, ...]:
+            fields = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+            # Windows path stat reports creation time as deprecated ctime, while
+            # fstat can report ChangeTime. Compare ctime within each accessor.
+            return fields if sys.platform == "win32" else (*fields, stat.st_ctime_ns)
 
         if (
             not (
                 signature(before) == signature(opened) == signature(after_open) == signature(after)
             )
+            or before.st_ctime_ns != after.st_ctime_ns
+            or opened.st_ctime_ns != after_open.st_ctime_ns
             or size != before.st_size
         ):
             raise OperationError(

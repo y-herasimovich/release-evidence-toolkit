@@ -37,3 +37,14 @@ bounded worker stopping even if an escaped process retains a pipe. Expected clea
 errors are recorded alongside the primary outcome. Known scalar conversions are
 normalized inside the YAML loader; filesystem helpers normalize expected OS errors.
 Unexpected programming defects are not blanket-converted into ordinary input errors.
+
+Windows compatibility keeps those boundaries. Portable device-component validation
+does not call the deprecated platform-dependent reserved-path helper. Artifact
+stability compares Windows ctime within each accessor and identity/size/mtime across
+accessors. Git owns a temporary ordinary exclusion file through a context manager.
+Command output has a closed set of explicit text encodings with diagnostic byte
+escaping, while CLI text wrappers use local UTF-8. Windows process waits use bounded
+poll intervals with a single monotonic deadline; POSIX group ownership is unchanged
+behind an explicit type-checkable platform branch. No Job Object or v0.2 subsystem
+was introduced. See windows-hardening.md in the development documentation for the
+stable findings and verification scope.

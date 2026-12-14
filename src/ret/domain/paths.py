@@ -4,6 +4,17 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from ret.errors import OperationError
 
+_WINDOWS_DEVICES = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {
+    prefix + digit for prefix in ("COM", "LPT") for digit in "123456789\u00b9\u00b2\u00b3"
+}
+
+
+def _reserved_component(value: str) -> bool:
+    # Check device stems separately from glob operators. is_reserved() treats *
+    # and ? as invalid literal names on Windows and is deprecated in Python 3.13.
+    stem = value.partition(".")[0].rstrip(" ").upper()
+    return value.endswith((".", " ")) or stem in _WINDOWS_DEVICES
+
 
 def portable_path(value: str, *, glob: bool = False) -> str:
     try:
@@ -17,7 +28,7 @@ def portable_path(value: str, *, glob: bool = False) -> str:
         or PureWindowsPath(value).drive
         or PurePosixPath(value).is_absolute()
         or any(part in {"", ".", ".."} for part in parts)
-        or any(part.endswith((".", " ")) or PureWindowsPath(part).is_reserved() for part in parts)
+        or any(_reserved_component(part) for part in parts)
         or any(ord(char) < 32 or ord(char) == 127 for char in value)
         or any(char in value for char in ':<>|"')
         or (not glob and any(char in value for char in "*?[]"))

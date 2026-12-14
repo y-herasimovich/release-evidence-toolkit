@@ -10,6 +10,7 @@ from pydantic import Field, StrictInt, ValidationError, field_validator
 from pydantic import model_validator as validate_model
 
 from ret.domain.base import Model, Project
+from ret.domain.encoding import OutputEncoding
 from ret.domain.graph import execution_order
 from ret.domain.paths import portable_path, reject_links
 from ret.errors import ConfigurationError, OperationError
@@ -34,6 +35,7 @@ class CommandCheck(BaseCheck):
     command: list[str] = Field(min_length=1)
     timeout_seconds: StrictInt = Field(default=120, ge=1, le=86400)
     capture_output: bool = False
+    output_encoding: OutputEncoding = "utf-8"
     max_output_bytes: StrictInt = Field(default=65536, ge=1, le=1048576)
 
     @field_validator("command")
