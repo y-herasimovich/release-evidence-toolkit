@@ -22,24 +22,32 @@ Keep local environments, caches and evidence outside the publication tree.
 
 ## Create and check the committed repository bundle locally
 
-From `/workspace/RET`, after the clean committed state is approved:
+From the reviewed source checkout, after the clean committed state is approved,
+choose a new destination. This example exports only the main branch:
 
 ```sh
 mkdir -p .ret/transfer
 git status --porcelain=v1 --untracked-files=all
 git rev-parse HEAD
 git for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags
-git bundle create .ret/transfer/RET-final.bundle --all
+git bundle create .ret/transfer/RET-final.bundle refs/heads/main
 git bundle verify .ret/transfer/RET-final.bundle
 git bundle list-heads .ret/transfer/RET-final.bundle
 sha256sum .ret/transfer/RET-final.bundle
 ```
 
-Require an empty status output and save the actual HEAD/ref/hash values. Use a
-distinct filename if a previous bundle exists; never silently replace the intended
-handoff. `--all` includes branches/tags and their reachable Git objects/history.
-Verify that this is a complete bundle without prerequisites before relying on it
-for an offline first transfer. A bundle is a Git format, not a workspace archive.
+Require empty status output and record the actual commit, advertised refs and hash.
+Pass separately approved release tags by their full ref names. Reject any unexpected
+advertisement, including HEAD, tool refs or intermediate snapshots. Keep the older
+all-refs bundle private and intact.
+
+Verify the bundle in a new empty bare scratch repository to confirm it has no
+prerequisites. Unbundle there with `git bundle unbundle` and compare every object
+ID from `git cat-file --batch-all-objects --batch-check='%(objectname)'` with the
+object IDs from `git rev-list --objects refs/heads/main` in the source checkout.
+Include explicitly approved tags in the source inventory when applicable. Require
+exact equality and run `git fsck --full --strict` on the imported approved tips.
+Stop if any ref or object falls outside the approved inventory.
 
 A future authorized session can link that exact local file for saving. Save it to
 an approved local transfer directory on Windows; that local save is a future user
@@ -56,7 +64,7 @@ Get-FileHash C:\Transfers\RET-final.bundle -Algorithm SHA256
 git bundle list-heads C:\Transfers\RET-final.bundle
 git init --initial-branch=ret-transfer-empty S:\Projects\RET
 git -C S:\Projects\RET bundle verify C:\Transfers\RET-final.bundle
-git -C S:\Projects\RET fetch --no-tags C:\Transfers\RET-final.bundle 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
+git -C S:\Projects\RET fetch --no-tags C:\Transfers\RET-final.bundle 'refs/heads/main:refs/heads/main'
 git -C S:\Projects\RET switch main
 git -C S:\Projects\RET rev-parse HEAD
 git -C S:\Projects\RET for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags
@@ -66,9 +74,9 @@ git -C S:\Projects\RET remote -v
 
 The bootstrap name ret-transfer-empty must not already be an exported branch; choose
 another unused bootstrap name if it is. It stays unborn and disappears when main is
-checked out. Direct file fetch preserves each branch/tag name instead of creating
-remote-tracking refs, and configures no remote. Compare HEAD and all exported refs
-with the saved source values. Do not run these commands against a populated project.
+checked out. The example fetch imports only main and creates no remote. Import
+approved tags by explicit refspec when applicable. Compare HEAD and all approved
+refs with the saved source values. Use a new empty destination.
 
 The Git transfer recipe is tested on a disposable synthetic repository locally;
 this is not native Windows verification. Do not infer native filesystem/process

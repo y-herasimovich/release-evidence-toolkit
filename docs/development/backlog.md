@@ -1,5 +1,8 @@
 # RET development backlog
 
+The [external review register](external-review.md) tracks EXT-01 through EXT-13
+alongside the original 36 tasks and the Windows findings below.
+
 Preserved from the 9 December 2026 audit of original commit 815c8f503c4f1172765e63cd399ddfad5e42f844.
 This record was created during the subsequent hardening session; it does not invent issue dates or external tickets.
 Titles, problem/scope, acceptance criteria, dependencies and complexity preserve all 36 original tasks.

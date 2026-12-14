@@ -71,8 +71,13 @@ changes fail collection; undetectable races or modification after hashing are po
 Stop artifact writers and rerun verification before release. RET never deletes source artifacts.
 
 Git metadata records only availability, HEAD commit and dirty status at run start.
-The git-clean check reads state at its own execution time. Only explicit worktree
-roots with .git are inspected; ancestors are not searched. Git config is not collected.
+The git-clean check reads state at its own execution time. RET checks the local
+`.git` marker and runs Git's normal ownership check before reading state. The
+preflight sets a `GIT_CEILING_DIRECTORIES` bound for that invocation and confirms
+the selected worktree and metadata. HEAD and status use those confirmed paths.
+Missing or invalid metadata yields unavailable Git state with no ancestor lookup.
+Valid linked worktrees and unborn repositories are supported. Git config is not
+collected.
 Normal Git ignore rules apply; output.directory is excluded. No filenames from Git
 status, remotes or personal Git settings are stored. No Git commands run during verification.
 RET overrides the user exclusion-file setting per invocation with a closed empty

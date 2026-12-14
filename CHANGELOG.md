@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — v0.1.0 external review corrections
+
+- Bind Git snapshots and `git-clean` to the selected worktree so invalid local
+  metadata cannot record an ancestor's commit.
+- Honor Ctrl+C received during command startup even when the launch fails.
+- Report malformed tagged numbers and out-of-range YAML Unicode escapes as
+  configuration errors. Clarify the existing check-ID grammar.
+- Document the external review findings and use explicit refs for external bundles.
+
 ## Unreleased — Windows v0.1.0 compatibility
 
 - Add development-only statement/branch coverage configuration and dated publication

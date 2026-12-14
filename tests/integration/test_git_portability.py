@@ -1,5 +1,6 @@
 """Real Git exclusion files and cleanup; synthetic-only diagnostic fault injection."""
 
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -12,8 +13,6 @@ from ret.execution.process import ProcessResult
 def test_git_exclusion_is_a_closed_regular_file_and_is_cleaned(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import subprocess
-
     repository = tmp_path / "repository"
     repository.mkdir()
     subprocess.run(["git", "init", "-b", "main"], cwd=repository, check=True, capture_output=True)
@@ -25,6 +24,14 @@ def test_git_exclusion_is_a_closed_regular_file_and_is_cleaned(
     exclusions = []
 
     def observe(argv, *args, **kwargs):
+        if not exclusions:
+            assert kwargs["git_discovery_ceiling"] == repository.parent
+            assert argv[-2:] == ["--absolute-git-dir", "--show-toplevel"]
+        else:
+            assert argv[1:3] == [
+                f"--git-dir={repository / '.git'}",
+                f"--work-tree={repository}",
+            ]
         setting = next(arg for arg in argv if arg.startswith("core.excludesFile="))
         exclusion = Path(setting.split("=", 1)[1])
         assert exclusion.is_file(), "Git must receive an ordinary file, not a null device"
@@ -42,8 +49,6 @@ def test_git_exclusion_is_a_closed_regular_file_and_is_cleaned(
 def test_temporary_directory_inside_worktree_does_not_make_clean_git_dirty(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import subprocess
-
     subprocess.run(["git", "init", "-b", "main"], cwd=tmp_path, check=True, capture_output=True)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     clean = git.inspect_git(tmp_path, ".ret/evidence")
@@ -57,7 +62,7 @@ def test_temporary_directory_inside_worktree_does_not_make_clean_git_dirty(
 def test_cancellation_precedes_a_secondary_temp_cleanup_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (tmp_path / ".git").mkdir()
+    subprocess.run(["git", "init", "-b", "main"], cwd=tmp_path, check=True, capture_output=True)
     actual = git.TemporaryDirectory
     owned = []
 
@@ -88,7 +93,7 @@ def test_cancellation_precedes_a_secondary_temp_cleanup_error(
 def test_git_errors_and_cancellation_clean_tempfiles_without_disclosing_raw_diagnostics(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancelled: bool
 ) -> None:
-    (tmp_path / ".git").mkdir()
+    subprocess.run(["git", "init", "-b", "main"], cwd=tmp_path, check=True, capture_output=True)
     temp = tmp_path / "temporary"
     temp.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(temp))
@@ -103,7 +108,7 @@ def test_git_errors_and_cancellation_clean_tempfiles_without_disclosing_raw_diag
             git.inspect_git(tmp_path, ".ret/evidence")
     else:
         result = git.inspect_git(tmp_path, ".ret/evidence")
-        assert not result.available and result.reason == "git_status_failed"
+        assert not result.available and result.reason == "git_scope_failed"
         assert all(
             marker not in result.model_dump_json()
             for marker in ["SyntheticPrivate", "HOST-SYNTHETIC", "S-1-5", "token="]

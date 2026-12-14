@@ -149,6 +149,7 @@ def run_process(
     limit: int = 65536,
     budget: CaptureBudget | None = None,
     encoding: OutputEncoding = "utf-8",
+    git_discovery_ceiling: Path | None = None,
 ) -> ProcessResult:
     if os.name == "nt":
         resolved = shutil.which(argv[0], path=str(root) + os.pathsep + os.environ.get("PATH", ""))
@@ -158,6 +159,9 @@ def run_process(
     # Fixed by RET, never inherited from arbitrary Python startup settings. This
     # controls Python stdio only; other programs must use their declared codec.
     environment["PYTHONIOENCODING"] = f"{encoding}:strict"
+    if git_discovery_ceiling is not None:
+        # RET's Git preflight supplies this bound. Never inherit a caller override.
+        environment["GIT_CEILING_DIRECTORIES"] = git_discovery_ceiling.as_posix()
     retention = budget if budget is not None else CaptureBudget()
     buffers = [bytearray(), bytearray()]
     truncated = [False, False]
@@ -169,6 +173,7 @@ def run_process(
     process: subprocess.Popen[bytes] | None = None
     status: Status = "error"
     error_code: str | None = None
+    launch_error: str | None = None
     cleanup_errors: tuple[str, ...] = ()
 
     def drain(stream: IO[bytes], index: int) -> None:
@@ -215,11 +220,13 @@ def run_process(
                     stream for stream in (process.stdout, process.stderr) if stream is not None
                 ]
             except FileNotFoundError:
-                return ProcessResult("error", None, error_code="executable_not_found")
+                launch_error = "executable_not_found"
             except (OSError, ValueError):
-                return ProcessResult("error", None, error_code="process_start_failed")
+                launch_error = "process_start_failed"
         if starting_interrupt[0]:
             raise KeyboardInterrupt
+        if process is None:
+            return ProcessResult("error", None, error_code=launch_error)
         if capture:
             with _defer_interrupts() as worker_interrupt:
                 for index, stream in enumerate(streams):

@@ -5,6 +5,8 @@ candidate based on original revision `368f8655ec4466e9a03e37229bccb152b7a640f2`.
 The work remains in scope for v0.1.
 The exact final commit and backup hashes belong in the local finalization record.
 This document makes no claim that GitHub hosting or remote CI has been enabled.
+The later [external review register](external-review.md) records the Linux results
+for this baseline, the original publication hold, and the remediation scope.
 
 ## Review and verification scope
 
@@ -149,42 +151,46 @@ Review the final diff and verification evidence. Use the existing
 repository-local author identity.
 Require a clean nonignored working tree before creating a repository backup.
 
-In PowerShell, create a distinct local bundle without replacing an earlier one:
+For an external transfer, create a distinct bundle from the reviewed committed
+`main` ref. Preserve previous private backups in place.
 
 ```powershell
 New-Item -ItemType Directory -Force .ret/transfer | Out-Null
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssfffZ')
 $bundle = Join-Path .ret/transfer "RET-final-$stamp.bundle"
 if (Test-Path -LiteralPath $bundle) { throw 'Backup destination already exists.' }
-git bundle create $bundle --all
+git bundle create $bundle refs/heads/main
 git bundle verify $bundle
 git bundle list-heads $bundle
 Get-FileHash -LiteralPath $bundle -Algorithm SHA256
 ```
 
-Check each Git exit code before relying on the following step. Record actual HEAD,
-all exported refs and the bundle hash. A bundle preserves committed history, not
-ignored evidence, environments or uncommitted work. Its checksum detects transfer
-changes, not origin authenticity. The [historical transfer recipe](offline-transfer.md)
-explains restoration to a new empty directory.
+Check each Git exit code before relying on the following step. Add only named,
+separately approved release tags to the command. Verify every advertised ref against
+that allowlist and verify the included object inventory in an empty repository as
+described in the [transfer procedure](offline-transfer.md). Record the resulting
+SHA-256 and keep older full backups private. The hash detects transfer changes.
 
 ## GitHub publication procedure and remaining gates
 
-No remote creation, push, upload, release tag or package publication is performed
-by this preparation workflow. Before a separately authorized GitHub publication:
+The first hosted regression run is planned for an initially private GitHub
+repository. Creation, upload and public visibility each follow the maintainer's
+authorization.
 
-1. Resolve the maintainer's private-disclosure channel. If GitHub Private Vulnerability
-   Reporting is selected, enable it on the real repository and verify the Security
-   reporting route before claiming it is available. `SECURITY.md` currently states
-   accurately that no functioning private route has been established.
-2. Create the intended empty GitHub repository without generated starter commits.
+1. Create the intended empty private GitHub repository without generated starter commits.
    Confirm its owner, name, visibility and actual remote URL.
-3. Recheck the approved publication commit/history and privacy inventory. Add that
-   remote and push only under explicit authorization. Do not upload the workspace,
-   local bundle, `.ret`, environments or diagnostic artifacts.
-4. Run and inspect the configured OS/Python CI matrix. Record failures and platform
+2. Recheck the approved publication commit/history and privacy inventory. With
+   explicit authorization, publish only `refs/heads/main` and separately approved
+   release tags by name. Avoid mirror and all-branches pushes. Keep local bundles,
+   tool refs, intermediate snapshots, the workspace and diagnostic artifacts private.
+3. Run and inspect the configured OS/Python CI matrix. Record failures and platform
    gaps honestly; configuration alone is not a pass. Update support claims from
    actual results. Keep installed-wheel matrix work in RET-036.
+4. Before public intake, configure and verify the intended disclosure route,
+   GitHub Private Vulnerability Reporting. Its availability for public
+   repositories is documented by GitHub. `SECURITY.md` should describe a working
+   route only after verification. Review retained Actions logs and artifacts
+   before changing visibility.
 5. Decide release/tag/package publication separately after reviewing the committed
    artifacts. No registry release is implied by version 0.1.0 in package metadata.
 

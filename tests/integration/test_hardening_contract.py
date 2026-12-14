@@ -80,6 +80,48 @@ def test_yaml_scalar_errors_are_sanitized_configuration_errors(
 
 
 @pytest.mark.parametrize("command", ["validate", "run"])
+@pytest.mark.parametrize(
+    "scalar",
+    ['!!int ""', '!!float "_"', r'"\U00110000"'],
+    ids=["empty-int", "underscores-float", "unicode-out-of-range"],
+)
+def test_malformed_yaml_edge_exceptions_exit_with_safe_configuration_error(
+    project: Path, command: str, scalar: str
+) -> None:
+    config = yaml.safe_dump(
+        {
+            "project": {"name": "synthetic", "version": "1"},
+            "checks": [
+                {
+                    "id": "sentinel",
+                    "type": "command",
+                    "command": [
+                        sys.executable,
+                        "-c",
+                        "from pathlib import Path; Path('ran').touch()",
+                    ],
+                }
+            ],
+        }
+    )
+    path = project / "release.yaml"
+    path.write_text(f"schema_version: {scalar}\n{config}", encoding="utf-8")
+    result = invoke(project, command)
+    assert result.returncode == 2, (
+        f"Expected exit 2, received {result.returncode}. "
+        f"Traceback present: {'Traceback' in result.stderr}"
+    )
+    assert "Error:" in result.stderr and "YAML" in result.stderr
+    assert "Traceback" not in result.stderr and scalar not in result.stderr
+    assert (
+        str(project) not in result.stderr and str(Path(sys.executable).parent) not in result.stderr
+    )
+    assert not result.stdout
+    assert not (project / ".ret").exists()
+    assert not (project / "ran").exists()
+
+
+@pytest.mark.parametrize("command", ["validate", "run"])
 @pytest.mark.parametrize(("case", "expected"), [("malformed", 2), ("schema", 2), ("valid", 0)])
 def test_validate_and_run_input_contract(
     project: Path, command: str, case: str, expected: int

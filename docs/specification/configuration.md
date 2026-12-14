@@ -6,8 +6,9 @@ forward slashes relative to the selected project root; absolute paths, traversal
 links and junctions are unsupported. No interpolation or shell expansion occurs.
 
 Required: `schema_version: 1`, `project: {name: ..., version: "..."}`, and a nonempty
-`checks` list. All checks have a unique `id` (ASCII alphanumeric, dash, underscore;
-1–80 characters) and optional unique `depends_on` identifiers. Missing references
+`checks` list. Each check has a unique `id` starting with an ASCII alphanumeric
+character, followed by up to 79 ASCII alphanumeric characters, dashes or
+underscores. Optional `depends_on` identifiers must be unique. Missing references
 and cycles fail validation. Ready checks run in declaration order, sequentially.
 
 | Type | Additional fields | Meaning |
@@ -17,7 +18,7 @@ and cycles fail validation. Ready checks run in declaration order, sequentially.
 | forbidden-file | path | Must not exist (directories also fail) |
 | version-match | path | UTF-8 file, at most 64 KiB; stripped content equals project.version exactly |
 | artifact-exists | pattern | At least one regular file matches |
-| git-clean | none | Selected root must be a Git worktree root; tracked and untracked changes fail |
+| git-clean | none | Selected root must have valid local Git worktree metadata. Missing or invalid metadata returns an operational error. Tracked and untracked changes fail the check |
 
 `artifacts` is an optional list of relative glob patterns. `*`, `?`, character
 classes and full-segment `**` are supported, case sensitive on all platforms.
@@ -42,7 +43,17 @@ input does not imply that older readers accept newly added fields.
 The earlier hardening did not add configuration fields or change schema_version. Numeric and
 timestamp/boolean constructor failures become sanitized configuration errors (exit 2),
 including explicitly tagged malformed scalars and integers above Python's conversion
-limit. Loading and validation never start commands.
+limit. Empty tagged numbers, tagged floats containing only underscores and quoted
+Unicode escapes outside the Unicode range also return a configuration error. Loading
+and validation never start commands.
+
+Git inspection binds its commands to the selected root and its local metadata. A
+valid linked worktree is supported. A valid unborn repository can report clean or
+dirty with a null commit. Missing or unusable metadata never triggers an ancestor
+search. The automatic snapshot records Git as unavailable and an explicit
+`git-clean` check reports an operational error.
+Git inspection also reports unavailable if the parent path contains Git's
+ceiling-list separator (`;` on Windows, `:` on POSIX).
 
 capture_output remains opt-in, with max_output_bytes per stream. All command checks
 also share a fixed 2 MiB raw-byte retention budget per workflow, including stdout and

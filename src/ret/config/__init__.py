@@ -144,7 +144,9 @@ class UniqueSafeLoader(yaml.SafeLoader):
             if tag in {"int", "float", "timestamp"}:
                 try:
                     return super().construct_object(node, deep=deep)
-                except (ValueError, OverflowError) as exc:
+                except (ValueError, OverflowError, IndexError) as exc:
+                    if isinstance(exc, IndexError) and tag == "timestamp":
+                        raise
                     raise ConfigurationError(
                         "Invalid YAML scalar; check numeric limits and numeric/date tag syntax."
                     ) from exc
@@ -173,9 +175,15 @@ def load_configuration(path: Path) -> tuple[Configuration, str]:
             raise ConfigurationError("Configuration exceeds 1 MiB.")
         # Reject aliases: cyclic structures and expansion are unnecessary for this schema.
         decoded = raw.decode("utf-8")
-        if any(
-            isinstance(token, (yaml.AliasToken, yaml.AnchorToken)) for token in yaml.scan(decoded)
-        ):
+        try:
+            has_alias = any(
+                isinstance(token, (yaml.AliasToken, yaml.AnchorToken))
+                for token in yaml.scan(decoded)
+            )
+        except ValueError as exc:
+            # PyYAML uses chr() for quoted Unicode escapes during scanning.
+            raise ConfigurationError("Malformed YAML; check quoted Unicode escapes.") from exc
+        if has_alias:
             raise ConfigurationError("YAML anchors and aliases are unsupported.")
         data = yaml.load(decoded, Loader=UniqueSafeLoader)
         config = Configuration.model_validate(data)

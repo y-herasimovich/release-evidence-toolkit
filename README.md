@@ -121,6 +121,9 @@ artifacts or automatic migrations. Ctrl+C is best effort; abrupt termination may
 leave an incomplete temporary directory. Version comparison is exact stripped UTF-8
 text, not semantic-version ordering. Every declared artifact pattern must match.
 Git checks apply only at explicit worktree roots and honor repository ignore rules.
+Invalid local Git metadata produces an unavailable snapshot and an operational
+error for `git-clean`. Linked worktrees and repositories without a first commit
+are supported.
 
 See [configuration](docs/specification/configuration.md),
 [evidence contract](docs/specification/evidence.md),
@@ -137,5 +140,7 @@ The [Windows compatibility register](docs/development/windows-hardening.md) sepa
 native Windows results from historical Linux results and unverified macOS behavior.
 The dated [publication preparation review](docs/development/publication-preparation.md)
 records current coverage, dependency auditing, public-review gates and evidence isolation.
+The [external review register](docs/development/external-review.md) records the
+reviewed baseline, its publication verdict and the follow-up fixes.
 
 Licensed under [Apache-2.0](LICENSE).

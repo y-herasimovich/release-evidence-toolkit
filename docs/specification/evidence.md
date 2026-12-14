@@ -1,5 +1,9 @@
 # Evidence schema 1 and verification contract
 
+The Git snapshot describes only the selected project root. With missing or invalid
+local Git metadata, it records Git as unavailable with a null commit. A valid
+unborn repository can report dirty status with a null commit.
+
 A run publishes `.ret/evidence/run-<32 lowercase hexadecimal UUID>/` by writing a
 temporary sibling and renaming it. Runs never intentionally reuse or overwrite an
 existing bundle. Atomic directory rename protects readers on normal local filesystems;

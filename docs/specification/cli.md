@@ -23,6 +23,9 @@ ret report reads existing evidence without checking current files or running com
 --output creates a new file, never overwriting an existing one.
 
 Cancellation during a check can publish cancelled evidence and skip remaining checks.
+An interrupt recorded while starting a command takes priority if the launch fails.
+RET records the check as cancelled, skips all later checks, and exits 130. A launch
+failure without cancellation remains an operational error.
 Cancellation before checks or during publication can return 130 without a completed
 bundle. Temporary publication is removed where filesystem access permits; finalization
 is by rename, so no partly written final directory is exposed. Windows descendant
