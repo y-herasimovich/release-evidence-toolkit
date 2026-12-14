@@ -19,8 +19,8 @@ python -m build
 ret --version
 ```
 
-Optional statement/branch coverage uses the development dependency and writes only
-under ignored `.ret/coverage`:
+Optional statement/branch coverage uses the development dependency. Coverage.py
+creates the ignored `.ret/coverage` directory on its first run.
 
 ```sh
 python -m coverage run -m pytest
@@ -34,10 +34,19 @@ See [publication preparation](docs/development/publication-preparation.md) for t
 measured baseline, advisory-audit recipe and evidence isolation requirements. Coverage
 percentages are observations, not a substitute for meaningful failure tests.
 
-Tests run without network access after dependencies are installed. Temporary synthetic
-repositories and artifacts live under `.ret/test-temp`; pytest replaces this test-only
-directory on subsequent runs. Do not store user data there. Symlink tests may skip if
-the host lacks link creation privileges. POSIX process-group tests are POSIX-only.
+Tests run without network access after dependencies are installed. Pytest uses its
+default temporary location for synthetic repositories and artifacts, so a fresh
+checkout can run the suite immediately. If a local sandbox requires a workspace
+temporary directory, create its parent and pass `--basetemp` explicitly:
+
+```sh
+python -c "from pathlib import Path; Path('.ret').mkdir(exist_ok=True)"
+python -m pytest --basetemp=.ret/test-temp
+```
+
+Pytest replaces the explicit base directory on each run. Reserve it for test data.
+Symlink tests may skip if the host lacks link creation privileges. POSIX process-group
+tests are POSIX-only.
 
 Keep CLI parsing separate from business logic. Explain schema changes and security
 trade-offs in docs/decisions. Add tests for observable failure behavior and update

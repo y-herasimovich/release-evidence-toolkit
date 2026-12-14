@@ -10,5 +10,7 @@ build/
 .ret/
 /REVIEW-RESULT.md
 /REVIEW-RESULT_0.1.0.md
+/FINAL-GITHUB-PREFLIGHT.md
+/*.bundle
 .coverage
 htmlcov/
