@@ -5,6 +5,7 @@ import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import BinaryIO
 
 import pytest
 
@@ -131,33 +132,38 @@ def test_file_identity_swap_after_close_is_detected(
 ) -> None:
     path = tmp_path / "identity.bin"
     path.write_bytes(b"synthetic")
-    original = Path.stat
-    reads = 0
+    real_open = Path.open
+    real_stat = Path.stat
+    opened_stream: BinaryIO | None = None
+    injected = False
 
-    def swapped(self, *args, **kwargs):
-        nonlocal reads
-        result = original(self, *args, **kwargs)
+    def observe_open(self, *args, **kwargs):
+        nonlocal opened_stream
+        stream = real_open(self, *args, **kwargs)
         if self == path:
-            reads += 1
-            if reads >= 3:
-                fields = {
-                    name: getattr(result, name)
-                    for name in [
-                        "st_mode",
-                        "st_dev",
-                        "st_ino",
-                        "st_size",
-                        "st_mtime_ns",
-                        "st_ctime_ns",
-                    ]
-                }
-                fields["st_ino"] += 1
-                return SimpleNamespace(**fields)
-        return result
+            opened_stream = stream
+        return stream
 
-    monkeypatch.setattr(Path, "stat", swapped)
+    def stat_with_swapped_identity(self, *args, **kwargs):
+        nonlocal injected
+        actual = real_stat(self, *args, **kwargs)
+        if self != path or opened_stream is None or not opened_stream.closed:
+            return actual
+        injected = True
+        return SimpleNamespace(
+            st_mode=actual.st_mode,
+            st_dev=actual.st_dev,
+            st_ino=actual.st_ino + 1,
+            st_size=actual.st_size,
+            st_mtime_ns=actual.st_mtime_ns,
+            st_ctime_ns=actual.st_ctime_ns,
+        )
+
+    monkeypatch.setattr(Path, "open", observe_open)
+    monkeypatch.setattr(Path, "stat", stat_with_swapped_identity)
     with pytest.raises(OperationError, match="changed while hashing"):
         hash_artifact(tmp_path, path.name)
+    assert injected, "Expected to inject a different identity after the file stream closed"
 
 
 def test_stream_read_error_is_sanitized(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

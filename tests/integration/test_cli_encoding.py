@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 import pytest
@@ -51,7 +52,11 @@ def test_unicode_top_level_usage_errors_are_utf8_before_parsing(
     if entry == "module":
         command = [sys.executable, "-m", "ret", argument]
     else:
-        executable = Path(sys.executable).with_name("ret.exe" if os.name == "nt" else "ret")
+        scripts_dir = Path(sysconfig.get_path("scripts")).resolve()
+        launcher = scripts_dir / ("ret.exe" if os.name == "nt" else "ret")
+        assert launcher.is_file(), f"Missing installed {launcher.name} in the scripts directory"
+        executable = launcher.resolve()
+        assert executable.parent == scripts_dir, "RET launcher is outside the scripts directory"
         command = [str(executable), argument]
     result = subprocess.run(command, cwd=tmp_path, env=environment, capture_output=True, timeout=15)
     assert result.returncode == 2, result.stderr
