@@ -13,7 +13,13 @@ POSIX cleanup targets the group RET created; detached sessions are not contained
 Windows process-tree termination is not implemented. See the security model for
 the tested lifecycle, filesystem error policy and resource boundaries.
 
-Do not post live credentials, private paths, raw sensitive output or customer files
-in issues. Reproduce with synthetic inputs. A private disclosure contact is not yet
-established; until one is announced, withhold exploit details that would expose a live
-system. No external reporting endpoint or telemetry is configured by this project.
+## Reporting a vulnerability
+
+Sign in to GitHub and submit a private report through
+[GitHub Private Vulnerability Reporting](https://github.com/y-herasimovich/release-evidence-toolkit/security/advisories/new).
+
+Do not post sensitive vulnerability details in public issues, including exploit
+details that could expose a live system. Reproduce with synthetic inputs and
+omit live credentials, private paths, raw sensitive output, and customer files.
+
+RET runs locally without telemetry.
